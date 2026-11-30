@@ -4,7 +4,7 @@ import { Link, Outlet } from "react-router";
 export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-brand-700">
+      <header className="bg-page">
         <div className="mx-auto flex h-16 max-w-7xl items-center px-4">
           <Link to="/" className="text-xl font-extrabold tracking-tight">
             eneba
