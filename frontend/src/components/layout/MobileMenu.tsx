@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Link } from "react-router";
+import { useModal } from "../../hooks/useModal";
 import { BRAND_NAME } from "../../lib/brand";
 import { ChevronRightIcon, CloseIcon } from "../icons";
 import { categoriesLink, dealsLink, navLinks } from "./navLinks";
@@ -7,20 +8,7 @@ import { categoriesLink, dealsLink, navLinks } from "./navLinks";
 /** Slide-in menu for phones, like Eneba's left drawer. Closes on Escape, backdrop click or navigation. */
 export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    // Stop the page behind the drawer from scrolling.
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open, onClose]);
+  useModal(open, onClose, closeRef);
 
   if (!open) return null;
 
