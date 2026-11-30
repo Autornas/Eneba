@@ -14,9 +14,9 @@ export function HealthPanel() {
   const health = data ?? (error instanceof ApiError ? (error.body as Health | undefined) : undefined);
 
   return (
-    <section className="mx-auto mt-10 max-w-md bg-card p-6 shadow-lg">
+    <section className="mt-6 max-w-md bg-card p-6 shadow-lg">
       <header className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">System status</h2>
+        <h2 className="text-lg font-semibold">Backend health</h2>
         <button
           type="button"
           onClick={() => refetch()}

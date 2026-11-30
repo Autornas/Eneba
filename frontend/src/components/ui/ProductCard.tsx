@@ -73,7 +73,8 @@ export function ProductCard({ product: p }: { product: ProductSummary }) {
           ) : (
             <>
               <p className="text-meta text-ink-muted">&nbsp;</p>
-              <p className="text-price font-extrabold text-ink-muted">Out of stock</p>
+              {/* Same line height as the price (leading-7) so out-of-stock cards keep the row's height. */}
+              <p className="text-base leading-7 font-extrabold whitespace-nowrap text-ink-muted">Out of stock</p>
             </>
           )}
         </div>

@@ -49,7 +49,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
               required
               minLength={2}
               maxLength={100}
-              placeholder="Search for games, gift cards and more"
+              placeholder="Search games, gift cards and more"
               className="min-w-0 flex-1 bg-transparent text-nav font-semibold text-ink placeholder:text-ink-placeholder focus:outline-none"
             />
           </label>
