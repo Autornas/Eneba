@@ -28,14 +28,15 @@ func NewRouter(d Deps) http.Handler {
 
 	healthH := health.NewHandler(d.DB)
 	coverH := catalog.NewCoverHandler(d.DB)
+	catalogH := catalog.NewHandler(catalog.NewService(catalog.NewStore(d.DB)))
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", healthH.Get)
 		r.Get("/covers/{slug}.svg", coverH.Get)
+		catalogH.Register(r)
 
 		// Feature routes are mounted here as they are built:
 		// r.Mount("/auth", auth.Routes(...))
-		// r.Mount("/products", catalog.Routes(...))
 		// r.Mount("/home", home.Routes(...))
 		// r.Mount("/cart", cart.Routes(...))
 		// r.Mount("/orders", orders.Routes(...))

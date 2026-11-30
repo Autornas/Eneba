@@ -66,9 +66,16 @@ Status legend: [ ] todo   [~] partly done   [x] done
    Do:
    [x] pg_trgm extension enabled in the first migration.
    [x] GIN index: CREATE INDEX ... USING gin (name gin_trgm_ops) (migration 00002).
-   [ ] Query: prefix ILIKE 'q%' ranked first, then word_similarity(q, name) above a threshold.
-   [ ] Tune threshold (pg_trgm.word_similarity_threshold), maybe unaccent.
-   [ ] Debounced search-as-you-type in the header; minimum 2 chars.
+   [x] Query: prefix ILIKE 'q%' ranked first, then substring, then word_similarity(q, name);
+       % _ \ escaped, all values bound as $n (internal/catalog/store.go).
+   [x] Tune threshold: 0.5, measured on the seed (catches "mincraft", "cybrpunk", "mario cart";
+       default 0.6 misses them). Set per transaction with set_config(..., true) -> safe with PgBouncer.
+       Uses the <% operator so the GIN index applies (EXPLAIN shows products_name_trgm_idx).
+   [x] Minimum 2 characters enforced by the API (400 otherwise).
+   [ ] Not caught: heavy typos ("eldin rng") and missing spaces ("callofduty"). Option later:
+       unaccent, or a fallback query with a lower threshold when there are 0 results.
+   [ ] Debounced search-as-you-type in the header (UI step).
+   [ ] As the catalog grows, re-check EXPLAIN: with 88 rows Postgres prefers seq scans (correctly).
 
 8. DIGITAL KEY DELIVERY CONCURRENCY
    Risk: Two simultaneous buyers receive the same key, or a double-click charges twice.
@@ -86,7 +93,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
 
 10. SCOPE vs 7-DAY DEADLINE
    "A few features done extensively beat many fitting minimal requirements."
-   [ ] Depth first: search, store filters/sort/pagination, checkout correctness, Eneba look.
+   [~] Depth first: search, store filters/sort/pagination (API done + tested), checkout
+       correctness, Eneba look.
    [ ] Skip: admin panel, uploads, real payments, seller dashboards.
 
 11. DELIVERABLES (NO EVALUATION WITHOUT THEM)

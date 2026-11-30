@@ -65,3 +65,25 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Step 3: catalog API (store filters/sort/pagination, product page with offers, trigram search) and UI.
 - Later migrations: users/sessions, orders/order_items, home_blocks/banners as in the ERD.
+
+## 2026-12-01 — Catalog API
+
+**Done**
+- Merged PR #3 (data model) first; branched `feat/catalog-api` from the updated `main`.
+- Added Minecraft (3 editions) to the seed so typo tests have a target: now 88 products, 275 offers, 1,997 keys.
+- `GET /api/products`: multi-select platform/region/kind, price range, search, 6 whitelisted sorts, offset pagination with totals.
+- `GET /api/filters`: facet counts and price range. `GET /api/products/{slug}`: details plus all offers with stock, cheapest in-stock first.
+- `internal/catalog` split into handler (parsing) → service (validation, 400/404) → store (SQL). `httpx.BadRequest/NotFound` carry client-safe messages; other errors never leak.
+- Integration tests over HTTP against a seeded DB (every filter, sort, pagination, typos, escaping, 400s, 404, listing/detail consistency, sold-out offers). Mutation-checked: breaking the sort or the LIKE escaping makes them fail.
+- EXPLAIN on the listing query; typed frontend client in `frontend/src/api/catalog.ts`.
+
+**Key decisions**
+- Search: substring OR `word_similarity` via `<%` with threshold 0.5, measured on the seed. The threshold is set transaction-locally so it is safe behind PgBouncer.
+- Out-of-stock products listed last, not hidden. Price filter/sort use the cheapest in-stock offer.
+- Offset pagination (numbered pages, small catalog) over keyset; `id` tie-breaker keeps pages stable.
+- Static facet counts for now; reactive counts not worth the complexity at this size.
+- Unknown filter slugs return 400 with the allowed values, rather than empty results.
+
+**Follow-ups**
+- Store and product page UI on top of these endpoints (debounced search, filter panel, pagination).
+- Optional: zero-result fallback search with a lower threshold; reactive facet counts if the catalog grows.

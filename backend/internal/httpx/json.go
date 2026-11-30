@@ -5,6 +5,7 @@ package httpx
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 )
@@ -17,6 +18,26 @@ var (
 	ErrConflict     = errors.New("conflict")
 )
 
+// clientError carries a message that is safe to show to the API client, plus the
+// kind (ErrBadRequest, ErrNotFound, ...) that decides the status code.
+type clientError struct {
+	kind error
+	msg  string
+}
+
+func (e *clientError) Error() string { return e.msg }
+func (e *clientError) Unwrap() error { return e.kind }
+
+// BadRequest returns a 400 error whose message is sent to the client as is.
+func BadRequest(format string, args ...any) error {
+	return &clientError{kind: ErrBadRequest, msg: fmt.Sprintf(format, args...)}
+}
+
+// NotFound returns a 404 error whose message is sent to the client as is.
+func NotFound(format string, args ...any) error {
+	return &clientError{kind: ErrNotFound, msg: fmt.Sprintf(format, args...)}
+}
+
 type errorBody struct {
 	Error string `json:"error"`
 }
@@ -24,7 +45,9 @@ type errorBody struct {
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // keep ">=" readable in error messages; this is JSON, not HTML
+	if err := enc.Encode(v); err != nil {
 		slog.Error("encode response", "err", err)
 	}
 }
@@ -35,7 +58,7 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		return errors.Join(ErrBadRequest, err)
+		return BadRequest("invalid JSON body: %v", err)
 	}
 	return nil
 }
@@ -53,11 +76,16 @@ func WriteError(w http.ResponseWriter, err error) {
 		status = http.StatusConflict
 	}
 
+	// Only messages built with BadRequest/NotFound reach the client; anything else
+	// (a pgx error, a wrapped sentinel) gets the generic status text, so internals
+	// such as SQL never leak.
 	msg := http.StatusText(status)
-	if status == http.StatusInternalServerError {
+	var ce *clientError
+	switch {
+	case status == http.StatusInternalServerError:
 		slog.Error("internal error", "err", err)
-	} else {
-		msg = err.Error()
+	case errors.As(err, &ce):
+		msg = ce.msg
 	}
 	WriteJSON(w, status, errorBody{Error: msg})
 }
