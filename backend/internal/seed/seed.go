@@ -8,6 +8,10 @@
 // (product, seller), key code) with ON CONFLICT DO NOTHING, and the data itself is
 // deterministic, so a second run inserts nothing. Rows that changed after seeding
 // (for example keys that were sold) are left alone, never reset.
+//
+// The one exception is a backfill: columns added by a later migration (edition_group) are
+// filled in on existing rows, but only where they are still NULL, so a value is written at
+// most once and re-running the seed still changes nothing.
 package seed
 
 import (
@@ -36,6 +40,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool) error {
 			{"regions", insertRegions},
 			{"sellers", insertSellers},
 			{"products", insertProducts},
+			{"edition groups", backfillEditionGroups},
 			{"offers", insertOffers},
 			{"keys", insertKeys},
 		}
@@ -92,26 +97,43 @@ func insertProducts(ctx context.Context, tx pgx.Tx, c Catalog) error {
 	slugs, names, descs, images := make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 	plats, regs, kinds := make([]string, n), make([]string, n), make([]string, n)
 	released, retail := make([]pgtype.Date, n), make([]int64, n)
+	groups := make([]string, n)
 	for i, p := range c.Products {
 		slugs[i], names[i], descs[i], images[i] = p.Slug, p.Name, p.Description, p.ImageURL
 		plats[i], regs[i], kinds[i], retail[i] = p.Platform, p.Region, p.Kind, p.RetailCents
+		groups[i] = p.EditionGroup
 		if p.Released != nil {
 			released[i] = pgtype.Date{Time: *p.Released, Valid: true} // Valid=false -> NULL
 		}
 	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO products (slug, name, description, image_url, platform_id, region_id,
-		                      kind, release_date, retail_price_cents)
+		                      kind, release_date, retail_price_cents, edition_group)
 		SELECT t.slug, t.name, t.description, t.image_url, pl.id, r.id,
-		       t.kind, t.release_date, t.retail_price_cents
+		       t.kind, t.release_date, t.retail_price_cents, t.edition_group
 		FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
-		            $7::text[], $8::date[], $9::int8[])
+		            $7::text[], $8::date[], $9::int8[], $10::text[])
 		     AS t(slug, name, description, image_url, platform, region,
-		          kind, release_date, retail_price_cents)
+		          kind, release_date, retail_price_cents, edition_group)
 		JOIN platforms pl ON pl.slug = t.platform
 		JOIN regions   r  ON r.slug  = t.region
 		ON CONFLICT (slug) DO NOTHING`,
-		slugs, names, descs, images, plats, regs, kinds, released, retail)
+		slugs, names, descs, images, plats, regs, kinds, released, retail, groups)
+	return err
+}
+
+// backfillEditionGroups sets edition_group on products created before migration 00003
+// (e.g. the live Neon database). "IS NULL" makes it write-once: never overwrites a value.
+func backfillEditionGroups(ctx context.Context, tx pgx.Tx, c Catalog) error {
+	slugs, groups := make([]string, len(c.Products)), make([]string, len(c.Products))
+	for i, p := range c.Products {
+		slugs[i], groups[i] = p.Slug, p.EditionGroup
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE products p
+		SET edition_group = t.edition_group
+		FROM unnest($1::text[], $2::text[]) AS t(slug, edition_group)
+		WHERE p.slug = t.slug AND p.edition_group IS NULL`, slugs, groups)
 	return err
 }
 

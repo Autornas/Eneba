@@ -243,6 +243,38 @@ func TestCatalogAPI(t *testing.T) {
 		}
 	})
 
+	t.Run("product detail lists its editions", func(t *testing.T) {
+		var d catalog.ProductDetail
+		api.getOK("/api/products/elden-ring-pc-steam-key-global", &d)
+		var got []string
+		for _, e := range d.Editions {
+			got = append(got, e.Slug)
+		}
+		want := []string{ // ordered by platform name, then region
+			"elden-ring-ps5-psn-key-europe",
+			"elden-ring-pc-steam-key-global",
+			"elden-ring-pc-steam-key-europe",
+			"elden-ring-xbox-series-x-s-xbox-live-key-global",
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("editions = %v, want %v", got, want)
+		}
+		// Each edition's price agrees with that product's own listing price.
+		for _, e := range d.Editions {
+			var other catalog.ProductDetail
+			api.getOK("/api/products/"+e.Slug, &other)
+			if !eqPtr(e.LowestPriceCents, other.LowestPriceCents) || e.InStock != other.InStock {
+				t.Errorf("%s: edition price/stock differs from its product page", e.Slug)
+			}
+		}
+
+		// A title with a single edition lists only itself.
+		api.getOK("/api/products/factorio-pc-steam-key-global", &d)
+		if len(d.Editions) != 1 || d.Editions[0].Slug != "factorio-pc-steam-key-global" {
+			t.Errorf("factorio editions = %+v", d.Editions)
+		}
+	})
+
 	t.Run("filters endpoint", func(t *testing.T) {
 		var f catalog.Filters
 		api.getOK("/api/filters", &f)

@@ -274,16 +274,17 @@ var ErrProductNotFound = errors.New("product not found")
 func (s *Store) Product(ctx context.Context, slug string) (ProductDetail, error) {
 	var d ProductDetail
 	var id int64
+	var group *string
 	err := s.db.QueryRow(ctx, `
 		SELECT p.id, p.slug, p.name, p.image_url, p.kind, to_char(p.release_date, 'YYYY-MM-DD'),
-		       p.retail_price_cents, p.description,
+		       p.retail_price_cents, p.description, p.edition_group,
 		       pl.slug, pl.name, r.slug, r.name
 		FROM products p
 		JOIN platforms pl ON pl.id = p.platform_id
 		JOIN regions   r  ON r.id  = p.region_id
 		WHERE p.slug = $1`, slug,
 	).Scan(&id, &d.Slug, &d.Name, &d.ImageURL, &d.Kind, &d.ReleaseDate,
-		&d.RetailPriceCents, &d.Description,
+		&d.RetailPriceCents, &d.Description, &group,
 		&d.Platform.Slug, &d.Platform.Name, &d.Region.Slug, &d.Region.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProductDetail{}, ErrProductNotFound
@@ -333,5 +334,44 @@ func (s *Store) Product(ctx context.Context, slug string) (ProductDetail, error)
 		disc := discountPercent(*d.LowestPriceCents, d.RetailPriceCents)
 		d.DiscountPercent = &disc
 	}
+
+	if d.Editions, err = s.editions(ctx, group); err != nil {
+		return ProductDetail{}, fmt.Errorf("load editions of %q: %w", slug, err)
+	}
 	return d, nil
+}
+
+// editions lists every product of an edition group (including the current one) with its
+// cheapest in-stock price, for the "Other editions" switcher. No group -> empty list.
+func (s *Store) editions(ctx context.Context, group *string) ([]Edition, error) {
+	if group == nil {
+		return []Edition{}, nil
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT p.slug, pl.slug, pl.name, r.slug, r.name, st.lowest_price_cents
+		FROM products p
+		JOIN platforms pl ON pl.id = p.platform_id
+		JOIN regions   r  ON r.id  = p.region_id
+		CROSS JOIN LATERAL (
+		    SELECT min(o.price_cents) AS lowest_price_cents
+		    FROM offers o
+		    WHERE o.product_id = p.id
+		      AND EXISTS (SELECT 1 FROM keys k WHERE k.offer_id = o.id AND k.status = 'available')
+		) st
+		WHERE p.edition_group = $1
+		ORDER BY pl.name, r.id, p.slug`, *group)
+	if err != nil {
+		return nil, err
+	}
+	out := []Edition{}
+	for rows.Next() {
+		var e Edition
+		if err := rows.Scan(&e.Slug, &e.Platform.Slug, &e.Platform.Name, &e.Region.Slug, &e.Region.Name,
+			&e.LowestPriceCents); err != nil {
+			return nil, err
+		}
+		e.InStock = e.LowestPriceCents != nil
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
