@@ -4,6 +4,7 @@ services:
     name: eneba-api
     runtime: docker
     plan: free
+    region: frankfurt # same region as the Neon database (aws-eu-central-1)
     rootDir: backend
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
