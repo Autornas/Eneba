@@ -4,9 +4,18 @@ import { api } from "./client";
 
 export type Ref = { slug: string; name: string };
 
-export type ProductKind = "game" | "dlc" | "gift_card" | "subscription";
+// Runtime lists (for validating URL input) with the types derived from them, so the two can't drift.
+export const PRODUCT_KINDS = ["game", "dlc", "gift_card", "subscription"] as const;
+export type ProductKind = (typeof PRODUCT_KINDS)[number];
 
-export type ProductSort = "relevance" | "price_asc" | "price_desc" | "newest" | "discount" | "name";
+export const PRODUCT_SORTS = ["relevance", "price_asc", "price_desc", "newest", "discount", "name"] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number];
+
+// Type guards: narrow a plain string without an unchecked `as` cast.
+export const isProductKind = (v: string): v is ProductKind => PRODUCT_KINDS.some((k) => k === v);
+export const isProductSort = (v: string): v is ProductSort => PRODUCT_SORTS.some((s) => s === v);
+
+export const MAX_PAGE_SIZE = 48;
 
 export type ProductSummary = {
   slug: string;
