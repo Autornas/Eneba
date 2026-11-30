@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/*
+  Eneba design tokens.
+  PLACEHOLDER values - replace with exact values from the design reference in docs/.
+  Tailwind v4 turns each --color-* / --font-* into utilities (bg-brand-900, text-accent, font-sans...).
+*/
+@theme {
+  --color-brand-950: #1a0a3c;
+  --color-brand-900: #2a1260;
+  --color-brand-700: #4618ac;
+  --color-accent: #fad945;
+  --color-success: #4ad991;
+  --color-danger: #f45a5a;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-brand-950 text-white font-sans antialiased;
+}

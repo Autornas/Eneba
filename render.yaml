@@ -1,0 +1,16 @@
+# Render Blueprint for the Go API (free plan, Docker).
+services:
+  - type: web
+    name: eneba-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # set in the dashboard: Neon POOLED connection string, sslmode=require
+      - key: DB_MAX_CONNS
+        value: "5"

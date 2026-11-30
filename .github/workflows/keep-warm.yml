@@ -1,0 +1,14 @@
+# Pings the API every 10 minutes so Render's free instance (and Neon) don't go to sleep.
+# Set repository variable KEEP_WARM_URL, e.g. https://<your-app>.vercel.app/api/health
+name: Keep warm
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.KEEP_WARM_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 90 --retry 2 "${{ vars.KEEP_WARM_URL }}"

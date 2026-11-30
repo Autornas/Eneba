@@ -9,3 +9,5 @@ build/
 tmp/
 .vscode/
 .idea/
+scripts/redact.local.txt
+backend/bin/
