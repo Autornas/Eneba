@@ -112,3 +112,26 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Store page (filter panel, sort control, pagination), product page, homepage blocks.
 - "Waking up the server…" hint during slow loads; versioned cover URLs if covers change again.
+
+## 2026-12-01 — Store page
+
+**Done**
+- Merged PR #5 (styling) earlier; branched `feat/store-page` from `main`.
+- Added Vitest as an approved dev dependency (Node environment, no DOM library); `npm test` also runs in CI.
+- `storeState.ts`: the store's URL ↔ state module (parse/validate/canonical serialise, API query mapping, filter changes reset the page, pagination items). `parseEuroToCents` converts typed euros to cents without floats.
+- Store UI: breadcrumbs, dynamic H1, collapsible filter sidebar (price, product type, region, searchable platform list, selected-count badges), active-filter chips + Clear all, result count with an "Updating…" indicator, native sort select (relevance only while searching), 4-column grid, numbered pagination with real links, skeleton/error/empty states, mobile full-screen filters drawer with "Show N results".
+- `useModal` hook shared by the mobile menu and the filters drawer.
+- 69 Vitest cases. Browser-verified: filters, price (Enter/blur, invalid input, comma decimals), sorting, pagination, back/forward, reload of a complex URL, canonicalising a junk URL, page past the end, empty state, mobile drawer (live count, Escape, scroll lock, focus), real-keyboard price entry keeps focus.
+
+**Key decisions**
+- The URL is the only state; controls send updater functions; invalid links are cleaned with `replace`.
+- Products wait for `/api/filters` so unknown slugs are dropped before the API sees them (falls back to format-checked slugs if filters fail).
+- Numbered pagination over infinite scroll (shareable pages, Back works, footer reachable, accessible).
+- Native `<select>` and native checkboxes tinted with `accent-color`, for free keyboard and screen-reader support.
+
+**Bugs found while verifying**
+- Two quick checkbox clicks lost the first one: React Router navigations are transitions, so the second handler read stale state. Fixed with updater functions applied to the latest requested state (ref resynced from the URL).
+- `pageItems` showed "…" in place of a single page; it now shows the page.
+
+**Follow-ups**
+- Product page with offers; homepage blocks; search suggestions in the header.

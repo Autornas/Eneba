@@ -24,5 +24,32 @@ export function formatCents(cents: number): string {
     .join("");
 }
 
+export type EuroParseResult = { ok: true; cents: number | null } | { ok: false; error: string };
+
+// Up to 7 whole-euro digits and up to 2 decimals, "." or "," as decimal separator.
+const EURO_INPUT = /^(\d{1,7})(?:[.,](\d{0,2}))?$/;
+
+/**
+ * Turns what a user typed into a price box into integer cents, without ever making a float:
+ * "9.5" -> 950, "9,05" -> 905, "10" -> 1000, "" -> null (no limit), "9.999" / "abc" / "-1" -> error.
+ * The string is split into its euro and cent digits and each part is parsed as an integer.
+ */
+export function parseEuroToCents(input: string): EuroParseResult {
+  const s = input.trim().replace(/^€\s*|\s*€$/g, "");
+  if (s === "") return { ok: true, cents: null };
+  const m = EURO_INPUT.exec(s);
+  if (!m) return { ok: false, error: "Enter an amount like 9.99" };
+  const euros = Number.parseInt(m[1], 10);
+  const cents = Number.parseInt((m[2] ?? "").padEnd(2, "0"), 10);
+  return { ok: true, cents: euros * 100 + cents };
+}
+
+/** The inverse, for showing a stored limit in the input: 1000 -> "10", 950 -> "9.50". */
+export function centsToEuroInput(cents: number): string {
+  const fraction = cents % 100;
+  const euros = (cents - fraction) / 100;
+  return fraction === 0 ? String(euros) : `${euros}.${String(fraction).padStart(2, "0")}`;
+}
+
 /** formatDiscount(34) === "-34%" */
 export const formatDiscount = (percent: number) => `-${percent}%`;

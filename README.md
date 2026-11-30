@@ -3,8 +3,8 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **styling foundation**. Catalog schema, demo seed (88 products), the catalog API, and the
-> Eneba-style shell (header, nav, footer) plus product cards are in place. The store filters,
+> Status: **store page**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
+> shell and the store (filters, sorting, pagination and search, all in the URL) are in place. The
 > product page, homepage blocks, auth and checkout UIs come next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
@@ -46,6 +46,10 @@ cd backend; $env:TEST_DATABASE_URL = "postgres://eneba:eneba@localhost:5432/eneb
 
 Integration tests create a throw-away database per test on that server and drop it afterwards.
 Without `TEST_DATABASE_URL` they are skipped locally; in CI they run against a `postgres:17` service.
+
+```powershell
+cd frontend; npm test
+```
 
 ## Project layout
 
@@ -284,6 +288,51 @@ Each item has `slug`, `name`, `image_url`, `platform`, `region`, `kind`, `releas
   own filter. That roughly doubles the work per filter change and adds a lot of code to explain, for
   little gain on 88 products. It's worth revisiting if the catalog grows.
 
+#### Store page: the URL is the state
+Every filter, search, sort and page of the store lives in the query string, for example
+`/store?q=elden&platform=steam,playstation&min_price=1000&sort=price_asc&page=2`. There's no copy of
+the filters in React state. [`storeState.ts`](frontend/src/features/store/storeState.ts) is the only
+code that reads or writes those parameters:
+
+```
+URL ──parseStoreParams()──► StoreState ──toProductQuery()──► GET /api/products
+ ▲                              │
+ └────── navigate(storeHref(changeFilters(state, …))) ◄── a checkbox, chip, sort or page click
+```
+
+1. **Read.** `useSearchParams()` gives the current query. `parseStoreParams` turns it into a typed
+   `StoreState` and never throws:
+   - unknown or malformed values (`sort=bogus`, `kind=hardware`, `page=0`, `min_price=-5`,
+     platforms that `/api/filters` doesn't list) are dropped and defaults are used;
+   - sort and kind values are checked with type guards against the same constant lists that define
+     their TypeScript types, so there's no unchecked `as`.
+2. **Fetch.** `toProductQuery(state)` is both the TanStack Query cache key and the API request.
+   `placeholderData: keepPreviousData` keeps the previous results on screen, dimmed with an
+   "Updating…" indicator, while the next page or filter loads. Nothing flashes back to skeletons.
+3. **Write.** A control never edits the URL itself. It calls `update(s => changeFilters(s, …))`,
+   which computes the next state (any filter change resets `page` to 1) and navigates to its
+   canonical URL. That creates a history entry, and the layout scrolls to the top.
+   - Updates are functions applied to the *latest requested* state. React Router runs navigations
+     as transitions, so two quick checkbox clicks would otherwise both start from the old URL, and
+     the second would undo the first. We found this while testing, and the fix is in `StorePage`.
+4. **Canonicalise.** A messy link (wrong key order, defaults spelled out, invalid values) is
+   rewritten to its canonical form with `replace`, so the address bar always matches what's shown
+   and no junk history entry is added. A page past the end jumps to the last real page.
+
+As a result, reload, back/forward and shared links restore exactly the same view. The price boxes
+are the one local state: they hold the text being typed and convert it to cents
+(`parseEuroToCents`: digits are parsed as integers, never as a float) only on Enter or blur. This
+avoids a request and a history entry on every keystroke.
+
+**Numbered pagination rather than infinite scroll:**
+- Every page has its own URL, so it can be shared or bookmarked, and Back returns to the exact page.
+  With infinite scroll, "the 60th item" has no address, and going back usually loses your position.
+- The footer stays reachable.
+- Screen-reader and keyboard users get real links and `aria-current="page"` instead of content
+  appearing as they scroll.
+- It matches the reference (eneba.com paginates its store) and the API's offset pagination.
+  Infinite scroll suits feeds that are browsed rather than searched.
+
 ### Testing
 - Unit tests for pure logic (catalog generation, cover rendering and escaping, error mapping).
 - Integration tests against a real Postgres (`internal/database/dbtest`): each test gets its own
@@ -293,6 +342,9 @@ Each item has `slug`, `name`, `image_url`, `platform`, `region`, `kind`, `releas
     sort order, pagination, typo and partial searches, LIKE escaping, 400s and 404, and that the
     detail and listing numbers agree.
 - They run in CI with a `postgres:17` service.
+- Frontend unit tests with **Vitest** (Node environment, no DOM library): URL ↔ store-state parsing
+  and serialising (round-trips, invalid input, canonical form, page reset), pagination items, and
+  euro ↔ cents conversion including float traps like `0.29`. Run with `npm test`; CI runs them.
 
 ### Styling
 Reference: the eneba.com screenshots in [`docs/design/`](docs/design/). Our result is in
