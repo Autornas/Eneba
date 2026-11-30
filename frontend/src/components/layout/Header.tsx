@@ -1,5 +1,6 @@
 import { type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useCart } from "../../features/cart/CartContext";
 import { BRAND_NAME } from "../../lib/brand";
 import { CartIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from "../icons";
 
@@ -12,6 +13,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
   const location = useLocation();
   const [params] = useSearchParams();
   const currentQ = location.pathname === "/store" ? (params.get("q") ?? "") : "";
+  const { count } = useCart();
 
   function onSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,8 +65,16 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           <Link to="/" className="p-1 hover:text-accent" aria-label="Wishlist">
             <HeartIcon size={22} />
           </Link>
-          <Link to="/" className="p-1 hover:text-accent" aria-label="Cart">
+          <Link to="/cart" className="relative p-1 hover:text-accent" aria-label={count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"}>
             <CartIcon size={22} />
+            {count > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-buy px-1 text-[10px] font-extrabold text-card tabular-nums"
+              >
+                {count > 99 ? "99+" : count}
+              </span>
+            )}
           </Link>
           <Link to="/" className="flex items-center gap-1.5 p-1 text-xs font-semibold hover:text-accent" aria-label="Sign in or register">
             <UserIcon size={22} />

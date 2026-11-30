@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centsToEuroInput, formatCents, parseEuroToCents } from "./money";
+import { centsToEuroInput, discountPercent, formatCents, parseEuroToCents } from "./money";
 
 describe("parseEuroToCents", () => {
   it.each([
@@ -44,6 +44,19 @@ describe("centsToEuroInput", () => {
     for (const cents of [0, 1, 99, 100, 950, 1069, 123456]) {
       expect(parseEuroToCents(centsToEuroInput(cents))).toEqual({ ok: true, cents });
     }
+  });
+});
+
+describe("discountPercent (must match the Go API)", () => {
+  it.each([
+    [3949, 5999, 34], // card value from the API for Elden Ring (PC) EUROPE
+    [5000, 10000, 50],
+    [4950, 10000, 51], // exactly .5 rounds up, like the backend
+    [6289, 5999, 0], // above retail -> 0, never negative
+    [5999, 5999, 0],
+    [1, 5999, 100],
+  ])("%i vs %i -> %i%%", (price, retail, pct) => {
+    expect(discountPercent(price, retail)).toBe(pct);
   });
 });
 

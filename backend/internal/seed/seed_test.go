@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Autornas/Eneba/backend/internal/database/dbtest"
 )
 
@@ -76,5 +78,55 @@ func TestRunDoesNotResetSoldKeys(t *testing.T) {
 	}
 	if status != "sold" {
 		t.Errorf("key status after re-seed = %q, want sold", status)
+	}
+}
+
+// Every seeded product gets an edition_group, editions of one title share it, and a database
+// seeded before migration 00003 (groups NULL) is backfilled without overwriting anything.
+func TestEditionGroups(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+
+	var missing, groups int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FILTER (WHERE edition_group IS NULL), count(DISTINCT edition_group) FROM products`,
+	).Scan(&missing, &groups); err != nil {
+		t.Fatal(err)
+	}
+	if missing != 0 || groups != len(titles) {
+		t.Fatalf("missing=%d groups=%d, want 0 and %d (one per title)", missing, groups, len(titles))
+	}
+
+	rows, _ := pool.Query(ctx, `SELECT slug FROM products WHERE edition_group = 'elden-ring' ORDER BY slug`)
+	elden, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(elden) != 4 {
+		t.Errorf("elden-ring editions = %v, want the 4 base-game editions (DLC is its own title)", elden)
+	}
+
+	// Simulate the live database before 00003: groups unset, plus one hand-edited value.
+	if _, err := pool.Exec(ctx, `UPDATE products SET edition_group = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx,
+		`UPDATE products SET edition_group = 'custom' WHERE slug = 'minecraft-ps5-psn-key-europe'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var custom string
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE edition_group IS NULL),
+	                                     max(edition_group) FILTER (WHERE slug = 'minecraft-ps5-psn-key-europe')
+	                              FROM products`).Scan(&missing, &custom); err != nil {
+		t.Fatal(err)
+	}
+	if missing != 0 || custom != "custom" {
+		t.Errorf("after backfill: missing=%d, minecraft group=%q; want 0 and the untouched 'custom'", missing, custom)
 	}
 }

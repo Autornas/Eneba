@@ -46,11 +46,22 @@ type Offer struct {
 	InStock    bool   `json:"in_stock"`
 }
 
-// ProductDetail is the product page: the summary fields plus description and all offers.
+// ProductDetail is the product page: the summary fields plus description, all offers and the
+// other platform/region editions of the same title.
 type ProductDetail struct {
 	ProductSummary
-	Description string  `json:"description"`
-	Offers      []Offer `json:"offers"` // cheapest in-stock first, out-of-stock last
+	Description string    `json:"description"`
+	Offers      []Offer   `json:"offers"`   // cheapest in-stock first, out-of-stock last
+	Editions    []Edition `json:"editions"` // all editions incl. this one; empty if none known
+}
+
+// Edition is one platform/region variant of a title, for the product page's edition switcher.
+type Edition struct {
+	Slug             string `json:"slug"`
+	Platform         Ref    `json:"platform"`
+	Region           Ref    `json:"region"`
+	LowestPriceCents *int64 `json:"lowest_price_cents"`
+	InStock          bool   `json:"in_stock"`
 }
 
 // Facet is one option in the filter panel with the number of products that have it.

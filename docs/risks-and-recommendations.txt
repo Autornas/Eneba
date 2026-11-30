@@ -118,8 +118,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Own text wordmark (src/lib/brand.ts), generated SVG covers, generic platform icons,
        payment methods as text, "not affiliated with Eneba" in the footer.
    [x] Free font (Montserrat, SIL OFL) self-hosted with its license in frontend/public/fonts.
-   [ ] Covers are cached for a day (Cache-Control max-age=86400). After a cover design change,
-       browsers keep the old image until then; add a version to the URL if that matters.
+   [x] Cover caching: was 1 day (stale designs stayed visible). Now ETag (hash of the SVG) +
+       max-age=600: browsers revalidate with cheap 304s and pick up changes within 10 minutes.
+   [x] Long titles overflowing covers: width-based wrapping, font 26->18px, hard-split of very
+       long words, textLength squeeze as a safety net; Go tests check every line fits.
    [ ] Skip: admin panel, uploads, real payments, seller dashboards.
 
 11. DELIVERABLES (NO EVALUATION WITHOUT THEM)
@@ -134,3 +136,16 @@ NICE-TO-HAVE TOOLING
    [x] TanStack Query for caching + loading/error states (homepage section, store placeholder).
    [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
    [x] Integration tests against a real Postgres (postgres:17 service in CI, fresh DB per test).
+
+14. PRODUCT PAGE + CLIENT CART
+   Risk: prices/stock in the cart go stale or get tampered with; editions can't be linked because
+         every platform/region edition is its own product.
+   [x] Cart stores offer id + slug + quantity only; /cart shows live prices; checkout will
+       re-check price and stock on the server (to build).
+   [x] Quantity capped by stock and 10/offer; localStorage parsed defensively (tested).
+   [x] Vanished / sold-out cart lines stay visible as "Not available any more" (bug found in
+       testing: they used to be deleted silently).
+   [x] Editions linked via products.edition_group (migration 00003, seed backfill, tested).
+   [ ] Cart is client-only: no merge with a server cart after sign-in yet (auth step).
+   [ ] /cart page itself has no document.title; checkout button is a placeholder.
+   [ ] No component/E2E tests for the product page (only unit + API tests).

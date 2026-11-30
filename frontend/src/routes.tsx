@@ -1,7 +1,8 @@
 import { createBrowserRouter } from "react-router";
 import { Layout } from "./components/layout/Layout";
+import { CartPage } from "./features/cart/CartPage";
 import { HomePage } from "./features/home/HomePage";
-import { ProductPlaceholderPage } from "./features/product/ProductPlaceholderPage";
+import { ProductPage } from "./features/product/ProductPage";
 import { StorePage } from "./features/store/StorePage";
 import { ErrorPage } from "./features/system/ErrorPage";
 import { NotFoundPage } from "./features/system/NotFoundPage";
@@ -14,10 +15,11 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: "store", element: <StorePage /> },
-      { path: "product/:slug", element: <ProductPlaceholderPage /> },
+      { path: "product/:slug", element: <ProductPage /> },
+      { path: "cart", element: <CartPage /> },
       { path: "status", element: <StatusPage /> },
       { path: "*", element: <NotFoundPage /> },
-      // Later: cart, checkout, orders (behind sign-in).
+      // Later: checkout and orders (behind sign-in).
     ],
   },
 ]);

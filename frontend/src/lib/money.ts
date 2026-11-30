@@ -51,5 +51,14 @@ export function centsToEuroInput(cents: number): string {
   return fraction === 0 ? String(euros) : `${euros}.${String(fraction).padStart(2, "0")}`;
 }
 
+/**
+ * Discount of a price vs retail, in whole percent, never below 0. Same integer formula as the
+ * API (round half up of 100 * (retail - price) / retail), so every screen shows the same number.
+ * Math.floor of an integer division is exact for safe integers.
+ */
+export function discountPercent(priceCents: number, retailCents: number): number {
+  return Math.max(0, Math.floor((200 * (retailCents - priceCents) + retailCents) / (2 * retailCents)));
+}
+
 /** formatDiscount(34) === "-34%" */
 export const formatDiscount = (percent: number) => `-${percent}%`;

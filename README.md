@@ -3,9 +3,9 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **store page**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
-> shell and the store (filters, sorting, pagination and search, all in the URL) are in place. The
-> product page, homepage blocks, auth and checkout UIs come next.
+> Status: **product page**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
+> shell, the store (filters, sorting, pagination and search, all in the URL), the product page with
+> offers and editions, and a client cart are in place. Homepage blocks, auth and checkout come next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -103,7 +103,8 @@ erDiagram
         smallint region_id FK
         text kind "game | gift_card | dlc | subscription"
         date release_date
-        bigint retail_price_cents }
+        bigint retail_price_cents
+        text edition_group "same title, other platform/region" }
     sellers { int id PK
         text name UK
         numeric rating "0-5" }
@@ -146,7 +147,9 @@ erDiagram
 ```
 
 Only the catalog tables (top half) exist so far, in
-[`00002_catalog.sql`](backend/db/migrations/00002_catalog.sql). The rest arrive with their features.
+[`00002_catalog.sql`](backend/db/migrations/00002_catalog.sql) and
+[`00003_product_edition_group.sql`](backend/db/migrations/00003_product_edition_group.sql). The rest
+arrive with their features.
 
 | Relationship | Meaning |
 |---|---|
@@ -165,8 +168,18 @@ Only the catalog tables (top half) exist so far, in
 **Key decisions**
 - **Each platform/region edition is its own product**, as on Eneba ("Elden Ring (PC) Steam Key GLOBAL"
   vs "… (PS5) PSN Key EUROPE"). A key only works on one platform in one region, so price, stock,
-  filters and search results are naturally per edition. Grouping editions under a shared "title"
-  can be added later without changing offers or keys.
+  filters and search results are naturally per edition.
+- **Editions are linked by `products.edition_group`.** Migration `00003` adds a nullable slug column
+  (`elden-ring`) and an index. All products with the same group are editions of one title, and the
+  product page's "Other editions" switcher lists them with live prices.
+  - **New migration, not an edit.** Migrations that already ran (including on Neon) are never
+    changed; `00003` only adds a column.
+  - **A column, not a `titles` table.** For now we only need "find my siblings". If titles ever get
+    data of their own (artwork, genres), this column becomes a foreign key to a `titles` table.
+  - **Filled by the seed.** New rows get it on insert. Existing rows (the live database seeded
+    before `00003`) are backfilled with `UPDATE … WHERE edition_group IS NULL`. That only fills
+    gaps and never overwrites, so re-running the seed still changes nothing. A test covers a
+    pre-`00003` database with one hand-edited value.
 - **Products and offers are separate.** The product is *what* you buy; the offer is *who* sells it
   and *for how much*. The product page lists all offers; the store shows the cheapest one.
 - **`retail_price_cents` lives on the product**, because the publisher's list price is the same for
@@ -216,7 +229,7 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 |---|---|---|
 | `GET /api/products` | Store listing: filters, search, sort, pagination | `/api/products?platform=steam,xbox&region=global&kind=game&max_price=2000&sort=discount` |
 | `GET /api/products?q=…` | Search (typo-tolerant) | `/api/products?q=eldn%20ring` → Elden Ring editions first |
-| `GET /api/products/{slug}` | Product page with all offers | `/api/products/minecraft-ps5-psn-key-europe` |
+| `GET /api/products/{slug}` | Product page: details, all offers (with stock) and all `editions` | `/api/products/minecraft-ps5-psn-key-europe` |
 | `GET /api/filters` | Filter panel: facet counts + price range | `/api/filters` |
 | `GET /api/covers/{slug}.svg` | Generated cover image | `/api/covers/elden-ring-pc-steam-key-global.svg` |
 | `GET /api/health` | API + database health | `/api/health` |
@@ -345,6 +358,44 @@ avoids a request and a history entry on every keystroke.
 - Frontend unit tests with **Vitest** (Node environment, no DOM library): URL ↔ store-state parsing
   and serialising (round-trips, invalid input, canonical form, page reset), pagination items, and
   euro ↔ cents conversion including float traps like `0.29`. Run with `npm test`; CI runs them.
+- More frontend tests: the cart reducer (add, stock and per-offer limits, remove, corrupt or
+  tampered `localStorage`), and `discountPercent`, which must give exactly the API's numbers.
+- Cover layout tests (Go): every line of long and pathological titles fits inside the margins.
+
+### Product page
+- **Layout like the reference.**
+  - Top: breadcrumbs (Home › Store › platform › name), the cover, and the title.
+  - Under the title: info blocks for the region (GLOBAL, or a pink "region-locked" warning), where
+    to activate or redeem, instant delivery, and the release date.
+  - Then the edition switcher, the description, and the offer list: a "Recommended offer" plus
+    "N other offers", with out-of-stock offers last and disabled.
+  - Last: "You may also like", six products from the same platform.
+- **Buy box.** It shows the best offer's seller and rating, the struck-through retail price, the
+  discount, the big price, a yellow **Buy now**, an add-to-cart icon button, and "+N offers from €X"
+  (jumps to the list).
+  - Desktop: it's `sticky` in the right column, so the price stays in view while scrolling offers.
+  - Phones: it moves under the title, and a fixed bottom bar keeps price + Buy now one tap away.
+    The page has extra bottom padding so the bar never covers the footer.
+- **States.** A skeleton while loading. An error with "Try again". A real 404 page for unknown slugs,
+  and a 404 is not retried. Each product sets `document.title`.
+
+### Cart (client side, for now)
+- **Storage.** [`cartReducer.ts`](frontend/src/features/cart/cartReducer.ts) is a pure reducer, and
+  the cart is saved in `localStorage` as `{offerId, productSlug, quantity}`. Other open tabs stay in
+  sync through the `storage` event.
+- **It stores offer ids, not prices.**
+  - Prices and stock change: a seller reprices, or another buyer takes the last key.
+  - `localStorage` is editable by the user.
+  - So `/cart` always shows live prices and stock from the API, and checkout will recompute the
+    total and reserve keys on the server. A stored price would be stale at best and a tampering
+    vector at worst.
+- **Limits.** Quantity is capped by the offer's stock and by 10 per offer. The cart page also lowers
+  quantities when live stock has dropped.
+- **Unavailable lines stay visible.** A line whose offer vanished or sold out is kept and marked
+  "Not available any more" rather than silently deleted; we found and fixed that bug while testing.
+- **Untrusted storage.** Bad JSON, a wrong shape, invalid ids, slugs or quantities, and duplicates
+  are all dropped or merged without throwing, and storage being unavailable (private mode) just
+  means an in-memory cart.
 
 ### Styling
 Reference: the eneba.com screenshots in [`docs/design/`](docs/design/). Our result is in
@@ -407,7 +458,7 @@ The footer says the site is an independent demo, not affiliated with Eneba.
 - **Scope** — what is built in depth, what is left out, and why.
 - **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
 - **Authentication** — sessions vs. JWT, password hashing, cookie flags, CSRF.
-- **Cart** — guest vs. server cart, merge on sign-in.
+- **Server cart** — whether to move the cart server-side on sign-in (currently client-only, see above).
 - **Checkout** — simulated payment, order states, `FOR UPDATE SKIP LOCKED` key reservation, idempotency.
 - **Known limitations / production next steps**
 

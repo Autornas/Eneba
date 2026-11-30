@@ -106,6 +106,42 @@ export const SortIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const CheckCircleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12.5 2.5 2.5L16 9.5" />
+  </Icon>
+);
+
+export const WarningIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4 2.5 20h19L12 4Z" />
+    <path d="M12 10v4M12 17h.01" />
+  </Icon>
+);
+
+export const KeyIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m11 12 8-8M16 7l2 2M14 9l2 2" />
+  </Icon>
+);
+
+export const StarIcon = ({ filled = true, ...p }: IconProps & { filled?: boolean }) => (
+  <Icon {...p} fill={filled ? "currentColor" : "none"}>
+    <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z" />
+  </Icon>
+);
+
+export const CartPlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 4h2l2.2 11h10.6L20 7H6.2" />
+    <circle cx="9" cy="19.5" r="1.2" />
+    <circle cx="17" cy="19.5" r="1.2" />
+    <path d="M13 9v4M11 11h4" />
+  </Icon>
+);
+
 export const ChevronRightIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m9 6 6 6-6 6" />

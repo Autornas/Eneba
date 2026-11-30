@@ -17,6 +17,7 @@ type Product struct {
 	Released                *time.Time
 	RetailCents             int64
 	ImageURL                string
+	EditionGroup            string // slug of the title, shared by all its platform/region editions
 }
 
 // Offer is one seller's listing for a product, with its fake keys.
@@ -67,6 +68,7 @@ func BuildCatalog() (Catalog, error) {
 				RetailCents: t.RetailCents,
 			}
 			p.ImageURL = CoverURL(p.Slug)
+			p.EditionGroup = slugify(t.Name)
 			if t.Released != "" {
 				d, err := time.Parse(time.DateOnly, t.Released)
 				if err != nil {

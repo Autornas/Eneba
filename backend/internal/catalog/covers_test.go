@@ -39,17 +39,60 @@ func TestRenderCoverIsWellFormedAndEscaped(t *testing.T) {
 	}
 }
 
-func TestWrap(t *testing.T) {
-	got := wrap("The Legend of Zelda: Tears of the Kingdom", 18, 4)
-	for _, l := range got {
-		if len(l) > 18 && !strings.Contains(l, " ") {
-			continue // a single long word may exceed the width
+// Every line of every cover must fit inside the side margins: either its estimated width is
+// within the available width, or it is marked to be squeezed with textLength.
+func TestLayoutCoverTitleFits(t *testing.T) {
+	titles := []string{
+		"Elden Ring",
+		"Elden Ring: Shadow of the Erdtree", // the reported overflow
+		"The Legend of Zelda: Tears of the Kingdom",
+		"The Witcher 3: Wild Hunt Complete Edition",
+		"Cyberpunk 2077: Phantom Liberty",
+		"WWWWWWWW MMMMMMMM WWWWWWWW",                                  // widest letters
+		"Supercalifragilisticexpialidociousandthensomemorecharacters", // one word longer than a line
+		strings.Repeat("Very Long Title ", 12),
+	}
+	for _, title := range titles {
+		lines := layoutCoverTitle(title)
+		if len(lines) == 0 || len(lines) > maxCoverLines {
+			t.Errorf("%q: %d lines, want 1-%d", title, len(lines), maxCoverLines)
 		}
-		if len(l) > 18 {
-			t.Errorf("line too long: %q", l)
+		for i, l := range lines {
+			w := textWidth(l.Text, l.Size)
+			if w > coverTextWidth && !l.Squeeze {
+				t.Errorf("%q line %q: %.0fpx wide > %dpx and not squeezed", title, l.Text, w, coverTextWidth)
+			}
+			if l.Y < 60 || l.Y > 340 { // below the badge, above the card's platform strip
+				t.Errorf("%q line %d at y=%d outside the title area", title, i, l.Y)
+			}
 		}
 	}
-	if len(got) < 2 {
-		t.Errorf("expected wrapping, got %q", got)
+}
+
+func TestLayoutCoverTitleKeepsShortTitlesWhole(t *testing.T) {
+	// Real titles fit in 4 lines without truncation, and no word is lost or split.
+	for _, title := range []string{"Elden Ring: Shadow of the Erdtree", "The Witcher 3: Wild Hunt Complete Edition"} {
+		lines := layoutCoverTitle(title)
+		var texts []string
+		for _, l := range lines {
+			texts = append(texts, l.Text)
+		}
+		if got := strings.Join(texts, " "); got != title {
+			t.Errorf("layout of %q rejoins to %q", title, got)
+		}
+		if lines[0].Size < 20 {
+			t.Errorf("%q shrank to %dpx; expected a readable size", title, lines[0].Size)
+		}
+	}
+}
+
+func TestLayoutCoverTitleTruncatesAndSplits(t *testing.T) {
+	long := layoutCoverTitle(strings.Repeat("Very Long Title ", 12))
+	if last := long[len(long)-1].Text; !strings.HasSuffix(last, "…") {
+		t.Errorf("overlong title should end with …, got %q", last)
+	}
+	word := layoutCoverTitle("Supercalifragilisticexpialidociousandthensomemorecharacters")
+	if len(word) < 2 {
+		t.Errorf("a word longer than a line should be split, got %d line(s)", len(word))
 	}
 }
