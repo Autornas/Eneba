@@ -11,15 +11,19 @@ import (
 
 // ClientIP returns the caller's IP for rate limiting.
 //
-// Chain in production: browser -> Vercel (rewrite proxy) -> Render's load balancer -> our app.
-// Each proxy appends the address it received the request from to X-Forwarded-For, so the
-// rightmost entries were written by proxies we trust, and anything further left could have been
-// sent by the client itself (spoofed). With trustedHops proxies in front, the client is the
-// entry trustedHops places from the right. With 0 (local dev, tests) we use the TCP peer.
+// Proxies add addresses to X-Forwarded-For, so the rightmost entries were written by proxies we
+// trust, and anything further left could have been sent by the client itself (spoofed). The
+// client is the entry trustedHops places from the right. With 0 (local dev, tests) we use the
+// TCP peer.
+//
+// Production, measured (entry counts only): requests through Vercel arrive with 4 entries, the
+// client's address first. Vercel overwrites a client-supplied header, so that first entry can't
+// be forged; TRUSTED_PROXY_HOPS=4 selects it.
 //
 // Limits: the hop count must match the real deployment (wrong count = wrong IP: either a proxy's
-// IP, so everyone shares one bucket, or a spoofable one); many users behind one NAT share a
-// bucket; IPv6 users can rotate addresses within their prefix.
+// IP, so everyone shares one bucket, or a spoofable one). Requests sent straight to the Render
+// URL bypass Vercel, and a forged entry there is passed through. Many users behind one NAT share
+// a bucket; IPv6 users can rotate addresses within their prefix.
 func ClientIP(r *http.Request, trustedHops int) string {
 	if trustedHops > 0 {
 		var parts []string

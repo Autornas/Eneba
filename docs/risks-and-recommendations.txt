@@ -27,8 +27,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Vite dev proxy /api -> localhost:8080 (frontend/vite.config.ts). Same pattern locally.
    [x] Session cookie: HttpOnly; Secure (COOKIE_SECURE); SameSite=Lax; Path=/; Max-Age 30 days.
    [x] Accept only application/json on mutating endpoints (httpx.RequireJSON -> 415).
-   [ ] Verify on the live site after merge that the cookie works through the Vercel rewrite
-       (register, reload, still signed in) and that TRUSTED_PROXY_HOPS=2 reads the real client IP.
+   [x] Live check on eneba-tau.vercel.app: signed in (/me 200), still signed in after reload,
+       cookie invisible to JS, sign-out -> /me 401. Cookie works through the Vercel rewrite.
+   [x] Proxy hops measured live (counts only): 4 X-Forwarded-For entries via Vercel, Vercel
+       overwrites forged ones -> TRUSTED_PROXY_HOPS=4 (the first guess, 2, was wrong).
    [x] Replace REPLACE-WITH-RENDER-SERVICE in vercel.json after the first Render deploy
        (now https://eneba-api-g3pm.onrender.com).
 
@@ -162,6 +164,9 @@ NICE-TO-HAVE TOOLING
    [x] next= sanitised to same-site relative paths (21 Vitest cases).
    [x] No passwords, tokens or cookies in logs (request log = method/path/status/timing).
    [ ] Rate limit is per process and resets on restart; no account lockout/CAPTCHA.
+   [ ] Direct calls to eneba-api-g3pm.onrender.com bypass Vercel, and a forged X-Forwarded-For
+       entry is passed through there -> can pick its own bucket. Fix: accept only traffic via
+       Vercel (e.g. a shared secret header added at the edge).
    [ ] No email verification or password reset (out of scope for the demo).
    [ ] Duplicate-email 409 reveals that an account exists (accepted sign-up UX trade-off).
    [ ] No "sign out everywhere" / session list UI (easy: DELETE FROM sessions WHERE user_id = $1).

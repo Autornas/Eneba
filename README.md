@@ -468,15 +468,29 @@ session table again.
   signed-in user to a phishing site.
 - **Rate limit.** Login and register allow 10 requests per minute per IP, using an in-memory fixed
   window, and answer 429 with `Retry-After`.
-  - **Reading the client IP behind Vercel.** The chain is browser → Vercel rewrite → Render load
-    balancer → app. Each proxy appends to `X-Forwarded-For`. Entries further left can be written
-    by the client, so we take the entry `TRUSTED_PROXY_HOPS` (2) from the right. A forged
-    leftmost entry doesn't get a fresh bucket (tested).
-  - **Limits.** Counters live in one process: several instances would each count separately, and
-    a restart resets them. Users behind one NAT share a bucket. IPv6 users can rotate addresses.
-    The hop count must match the real deployment; if it's wrong, everyone shares one bucket or the
-    limit becomes spoofable. A real deployment would use Redis or the database, plus account
-    lockout or CAPTCHA.
+  - **Reading the client IP behind Vercel.** Proxies add entries to `X-Forwarded-For`, and entries
+    further left can be written by the client. So we take the entry `TRUSTED_PROXY_HOPS` places
+    from the right.
+  - **The hop count was measured, not guessed.** After deploying, a temporary log line recorded
+    only the *number* of `X-Forwarded-For` entries (never an address), and was then removed:
+
+    | Request | Entries |
+    |---|---|
+    | Through Vercel | **4** |
+    | Through Vercel with 1 or 2 forged entries | still 4: Vercel overwrites the header |
+    | Straight to the Render URL | 3, or 4 with a forged entry, which is passed through |
+
+    So `TRUSTED_PROXY_HOPS=4` picks the real client for traffic through Vercel. My first guess
+    of 2 (Vercel + Render's load balancer) was wrong: it picked a proxy's address, so every
+    visitor would have shared one rate-limit bucket.
+  - **Limits.**
+    - Someone calling the `onrender.com` URL directly can forge the header and choose their own
+      bucket. Closing that means only accepting traffic through Vercel, for example with a
+      shared secret header added at the edge.
+    - Counters live in one process: several instances would each count separately, and a
+      restart resets them.
+    - Users behind one NAT share a bucket, and IPv6 users can rotate addresses.
+    - A real deployment would use Redis or the database, plus account lockout or CAPTCHA.
 - **Duplicate email is a 409**, which reveals that an address has an account. That's the normal
   sign-up UX; the rate limit makes it expensive to abuse at scale.
 - **Nothing secret is logged.** The request log has method, path, status and timing only: no

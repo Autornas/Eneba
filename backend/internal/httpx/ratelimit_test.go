@@ -14,7 +14,8 @@ func TestClientIP(t *testing.T) {
 		want string
 	}{
 		{"no proxies: TCP peer", []string{"203.0.113.9"}, 0, "192.0.2.1"},
-		{"Vercel + Render: client is 2nd from right", []string{"198.51.100.4, 10.0.0.5"}, 2, "198.51.100.4"},
+		{"production chain (4 entries, measured): client is 4th from right", []string{"198.51.100.4, 10.0.0.1, 10.0.0.2, 10.0.0.5"}, 4, "198.51.100.4"},
+		{"2 trusted hops: client is 2nd from right", []string{"198.51.100.4, 10.0.0.5"}, 2, "198.51.100.4"},
 		{"spoofed leftmost entry is ignored", []string{"6.6.6.6, 198.51.100.4, 10.0.0.5"}, 2, "198.51.100.4"},
 		{"multiple header lines are joined", []string{"6.6.6.6", "198.51.100.4, 10.0.0.5"}, 2, "198.51.100.4"},
 		{"fewer entries than hops: fall back to peer", []string{"10.0.0.5"}, 2, "192.0.2.1"},
