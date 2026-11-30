@@ -65,7 +65,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           <Link to="/" className="p-1 hover:text-accent" aria-label="Wishlist">
             <HeartIcon size={22} />
           </Link>
-          <Link to="/cart" className="relative p-1 hover:text-accent" aria-label={count > 0 ? `Cart, ${count} items` : "Cart"}>
+          <Link to="/cart" className="relative p-1 hover:text-accent" aria-label={count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"}>
             <CartIcon size={22} />
             {count > 0 && (
               <span

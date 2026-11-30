@@ -28,16 +28,20 @@ export function CartPage() {
     return { item, product, offer };
   });
 
-  // Live stock may have dropped below what's in the cart: clamp (or drop) those lines.
+  // Live stock may have dropped below what's in the cart: lower those quantities. Lines whose
+  // offer is gone or sold out are NOT removed silently; they stay, marked "Not available any
+  // more", so the buyer sees what happened and removes them. (Runs after every render, but
+  // only dispatches when a quantity is too high, so it settles after one pass.)
   useEffect(() => {
-    for (const { item, offer, product } of lines) {
-      if (!product) continue;
-      const stock = offer?.stock ?? 0;
-      if (item.quantity > stock) dispatch({ type: "setQuantity", offerId: item.offerId, quantity: item.quantity, stock });
+    for (const { item, offer } of lines) {
+      if (offer && offer.stock > 0 && item.quantity > offer.stock) {
+        dispatch({ type: "setQuantity", offerId: item.offerId, quantity: item.quantity, stock: offer.stock });
+      }
     }
   });
 
-  const subtotal = lines.reduce((sum, l) => sum + (l.offer ? l.offer.price_cents * l.item.quantity : 0), 0);
+  // Unavailable lines don't count towards the subtotal.
+  const subtotal = lines.reduce((sum, l) => sum + (l.offer?.in_stock ? l.offer.price_cents * l.item.quantity : 0), 0);
 
   return (
     <div className="mx-auto max-w-shell px-4 py-8">

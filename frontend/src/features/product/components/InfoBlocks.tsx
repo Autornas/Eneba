@@ -29,9 +29,17 @@ export function InfoBlocks({ product }: { product: ProductDetail }) {
           Region-locked: check that your account&apos;s country is in this region before buying.
         </Block>
       )}
-      <Block icon={<PlatformIcon slug={product.platform.slug} size={26} />} title={`Activate on ${product.platform.name}`}>
-        {activationHint(product.platform.slug)}
-      </Block>
+      {product.kind === "gift_card" || product.kind === "subscription" ? (
+        <Block icon={<PlatformIcon slug={product.platform.slug} size={26} />} title={`Redeem on ${product.platform.name}`}>
+          {product.kind === "gift_card"
+            ? `Adds the credit to your ${product.platform.name} account wallet.`
+            : `Adds the membership to your ${product.platform.name} account.`}
+        </Block>
+      ) : (
+        <Block icon={<PlatformIcon slug={product.platform.slug} size={26} />} title={`Activate on ${product.platform.name}`}>
+          {activationHint(product.platform.slug)}
+        </Block>
+      )}
       <Block icon={<KeyIcon size={26} />} title="Digital key">
         Delivered instantly after payment. No shipping.
       </Block>
