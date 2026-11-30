@@ -45,7 +45,9 @@ type errorBody struct {
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false) // keep ">=" readable in error messages; this is JSON, not HTML
+	if err := enc.Encode(v); err != nil {
 		slog.Error("encode response", "err", err)
 	}
 }
