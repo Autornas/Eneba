@@ -22,7 +22,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Vite dev proxy /api -> localhost:8080 (frontend/vite.config.ts). Same pattern locally.
    [ ] Session cookie: HttpOnly; Secure; SameSite=Lax; Path=/.
    [ ] Accept only application/json on mutating endpoints (with SameSite=Lax this covers CSRF).
-   [ ] Replace REPLACE-WITH-RENDER-SERVICE in vercel.json after the first Render deploy.
+   [x] Replace REPLACE-WITH-RENDER-SERVICE in vercel.json after the first Render deploy
+       (now https://eneba-api-g3pm.onrender.com).
 
 3. SPA DEEP LINKS ON VERCEL
    Risk: Refreshing /product/123 returns 404.
@@ -31,10 +32,13 @@ Status legend: [ ] todo   [~] partly done   [x] done
 4. NEON FREE TIER
    Risk: Compute auto-suspends after ~5 min idle (adds ~0.5-1 s), storage/compute-hour caps.
    Do:
-   [ ] Use the POOLED connection string (-pooler host), sslmode=require.
+   [x] Use the POOLED connection string (-pooler host), sslmode=require (set only in Render
+       env vars and the git-ignored .env.local, never in the repo).
    [x] Small pgx pool (MaxConns in config).
-   [ ] Same region for Neon and Render (e.g. both Frankfurt).
+   [x] Same region for Neon and Render: both Frankfurt (aws-eu-central-1); API->DB ~3 ms.
    [ ] Re-check current free-tier limits before deploying.
+   [ ] Keep-warm hits /api/health, which queries the DB, so Neon rarely suspends.
+       Watch Neon compute-hour usage; if it gets close, ping a DB-free liveness endpoint instead.
    Note: Render's own free Postgres expires after 30 days -> another reason to keep Neon.
 
 5. RENDER: EPHEMERAL DISK, NO PRE-DEPLOY COMMAND ON FREE TIER
