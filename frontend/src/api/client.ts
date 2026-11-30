@@ -31,3 +31,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return body as T;
 }
+
+/**
+ * POST with a JSON body. The API only accepts state-changing requests as application/json
+ * (its CSRF guard answers 415 otherwise), so every mutation goes through here.
+ */
+export function postJson<T>(path: string, data: unknown = {}): Promise<T> {
+  return api<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}

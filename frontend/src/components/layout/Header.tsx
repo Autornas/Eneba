@@ -2,7 +2,8 @@ import { type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useCart } from "../../features/cart/CartContext";
 import { BRAND_NAME } from "../../lib/brand";
-import { CartIcon, HeartIcon, MenuIcon, SearchIcon, UserIcon } from "../icons";
+import { CartIcon, HeartIcon, MenuIcon, SearchIcon } from "../icons";
+import { AccountMenu } from "./AccountMenu";
 
 /**
  * Desktop: wordmark | wide search | "English | EUR" | wishlist, cart, account.
@@ -76,12 +77,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
               </span>
             )}
           </Link>
-          <Link to="/" className="flex items-center gap-1.5 p-1 text-xs font-semibold hover:text-accent" aria-label="Sign in or register">
-            <UserIcon size={22} />
-            <span className="hidden whitespace-nowrap lg:inline" aria-hidden="true">
-              Sign in <span className="text-ink-muted">|</span> Register
-            </span>
-          </Link>
+          <AccountMenu />
         </nav>
       </div>
     </header>

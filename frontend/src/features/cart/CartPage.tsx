@@ -73,9 +73,9 @@ export function CartPage() {
               <span className="text-2xl font-extrabold tabular-nums">{formatCents(subtotal)}</span>
             </div>
             <p className="mt-2 text-xs text-ink-soft">Prices are live; the server re-checks price and stock at checkout.</p>
-            <button type="button" disabled className="mt-4 h-11 w-full cursor-not-allowed rounded-control bg-buy/40 font-bold text-card">
-              Checkout (coming soon)
-            </button>
+            <ButtonLink to="/checkout" variant="filled" className="mt-4 h-11 w-full">
+              Continue to checkout
+            </ButtonLink>
           </aside>
         </div>
       )}
