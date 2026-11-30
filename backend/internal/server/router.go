@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Autornas/Eneba/backend/internal/catalog"
 	"github.com/Autornas/Eneba/backend/internal/health"
 	"github.com/Autornas/Eneba/backend/internal/httpx"
 )
@@ -26,9 +27,11 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(middleware.Recoverer)
 
 	healthH := health.NewHandler(d.DB)
+	coverH := catalog.NewCoverHandler(d.DB)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/health", healthH.Get)
+		r.Get("/covers/{slug}.svg", coverH.Get)
 
 		// Feature routes are mounted here as they are built:
 		// r.Mount("/auth", auth.Routes(...))
