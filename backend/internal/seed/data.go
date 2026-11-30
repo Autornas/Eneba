@@ -110,6 +110,8 @@ var titles = []title{
 		[]string{"steam/global"}},
 	{"Sea of Thieves", "game", "2018-03-20", 3999, "Shared-world pirate adventure.",
 		[]string{"steam/global", "xbox/global"}},
+	{"Minecraft", "game", "2011-11-18", 2999, "Block-building sandbox with survival and creative modes.",
+		[]string{"xbox/global", "playstation/europe", "nintendo/europe"}},
 
 	// DLC
 	{"Elden Ring: Shadow of the Erdtree", "dlc", "2024-06-21", 3999, "Expansion adding a new region and bosses. Requires the base game.",
