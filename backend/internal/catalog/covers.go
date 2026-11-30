@@ -16,31 +16,28 @@ import (
 )
 
 // CoverHandler serves GET /api/covers/{slug}.svg: a generated cover image per product
-// (gradient + title + platform). We own the artwork, so there is no copyrighted
-// box art, no third-party CDN and no broken image links.
+// (gradient + kind badge + title). We own the artwork, so there is no copyrighted
+// box art, no third-party CDN and no broken image links. The platform is not drawn: the
+// store card shows it in a strip along the bottom edge of the image.
 type CoverHandler struct{ db *pgxpool.Pool }
 
 func NewCoverHandler(db *pgxpool.Pool) *CoverHandler { return &CoverHandler{db: db} }
 
 type coverData struct {
-	Lines    []string
-	Platform string
-	Kind     string
-	Hue1     uint64
-	Hue2     uint64
+	Lines []string
+	Kind  string
+	Hue1  uint64
+	Hue2  uint64
 }
 
 func (h *CoverHandler) Get(w http.ResponseWriter, r *http.Request) {
 	slug := chi.URLParam(r, "slug")
 
-	var name, kind, platform string
-	err := h.db.QueryRow(r.Context(), `
-		SELECT p.name, p.kind, pl.name
-		FROM products p
-		JOIN platforms pl ON pl.id = p.platform_id
-		WHERE p.slug = $1`, slug).Scan(&name, &kind, &platform)
+	var name, kind string
+	err := h.db.QueryRow(r.Context(),
+		`SELECT name, kind FROM products WHERE slug = $1`, slug).Scan(&name, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.WriteError(w, httpx.ErrNotFound)
+		httpx.WriteError(w, httpx.NotFound("cover %q not found", slug))
 		return
 	}
 	if err != nil {
@@ -48,7 +45,7 @@ func (h *CoverHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	svg, err := renderCover(slug, name, kind, platform)
+	svg, err := renderCover(slug, name, kind)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -65,8 +62,9 @@ func (h *CoverHandler) Get(w http.ResponseWriter, r *http.Request) {
 // html/template escapes every interpolated value, so a product name can never
 // inject markup into the SVG.
 var coverTmpl = template.Must(template.New("cover").Funcs(template.FuncMap{
-	"badgeWidth": func(n int) int { return 24 + n*9 },
-	"lineY":      func(i int) int { return 230 + i*32 },
+	"badgeWidth": func(n int) int { return 20 + n*10 },
+	// Title block sits in the middle; the bottom ~30px stay free for the card's platform strip.
+	"lineY": func(i int) int { return 200 + i*30 },
 }).Parse(
 	`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400" role="img">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -74,23 +72,21 @@ var coverTmpl = template.Must(template.New("cover").Funcs(template.FuncMap{
 <stop offset="1" stop-color="hsl({{.Hue2}}, 75%, 20%)"/>
 </linearGradient></defs>
 <rect width="300" height="400" fill="url(#g)"/>
-<rect x="16" y="16" rx="6" width="{{len .Platform | badgeWidth}}" height="28" fill="rgba(0,0,0,0.35)"/>
-<text x="28" y="35" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#fff">{{.Platform}}</text>
-{{range $i, $l := .Lines}}<text x="24" y="{{lineY $i}}" font-family="Inter, Arial, sans-serif" font-size="26" font-weight="800" fill="#fff">{{$l}}</text>
-{{end}}<text x="24" y="376" font-family="Inter, Arial, sans-serif" font-size="13" letter-spacing="2" fill="rgba(255,255,255,0.75)">{{.Kind}}</text>
-</svg>`))
+<rect x="16" y="16" rx="4" width="{{len .Kind | badgeWidth}}" height="26" fill="rgba(0,0,0,0.35)"/>
+<text x="26" y="34" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700" letter-spacing="1.5" fill="#fff">{{.Kind}}</text>
+{{range $i, $l := .Lines}}<text x="24" y="{{lineY $i}}" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="800" fill="#fff">{{$l}}</text>
+{{end}}</svg>`))
 
-func renderCover(slug, name, kind, platform string) ([]byte, error) {
+func renderCover(slug, name, kind string) ([]byte, error) {
 	h := fnv.New64a()
 	h.Write([]byte(slug))
 	sum := h.Sum64()
 
 	d := coverData{
-		Lines:    wrap(coverTitle(name), 18, 4),
-		Platform: platform,
-		Kind:     strings.ToUpper(strings.ReplaceAll(kind, "_", " ")),
-		Hue1:     sum % 360,
-		Hue2:     (sum/360 + 200) % 360,
+		Lines: wrap(coverTitle(name), 16, 4),
+		Kind:  strings.ToUpper(strings.ReplaceAll(kind, "_", " ")),
+		Hue1:  sum % 360,
+		Hue2:  (sum/360 + 200) % 360,
 	}
 	var buf bytes.Buffer
 	if err := coverTmpl.Execute(&buf, d); err != nil {

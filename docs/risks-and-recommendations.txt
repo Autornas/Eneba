@@ -11,9 +11,12 @@ Status legend: [ ] todo   [~] partly done   [x] done
        repo variable KEEP_WARM_URL = https://eneba-tau.vercel.app/api/health, so each ping
        also exercises the Vercel rewrite). One 24/7 service fits in 750 free hours/month.
        Note: GitHub may delay scheduled runs, so a gap > 15 min (= a cold start) can still happen.
-   [ ] Skeleton loaders on every data block.
-   [ ] "Waking up the server..." message if a request takes > ~5 s.
-   [ ] Retry once in the API client on 502/504 (Vercel proxy timeout during a cold start).
+   [~] Skeleton loaders: ProductCardSkeleton with the card's exact box sizes (homepage + store);
+       future blocks (product page, homepage blocks) need their own.
+   [~] Error state says "The API may be waking up (free hosting sleeps)" with a Try again button.
+       Still to do: show that hint while loading if a request takes > ~5 s.
+   [~] TanStack Query retries failed requests 3x with backoff (~7 s) before the error state;
+       no dedicated 502/504 handling in the API client yet.
 
 2. COOKIES / CORS ACROSS DOMAINS
    Risk: vercel.app and onrender.com are on the Public Suffix List -> cross-site.
@@ -94,7 +97,15 @@ Status legend: [ ] todo   [~] partly done   [x] done
 10. SCOPE vs 7-DAY DEADLINE
    "A few features done extensively beat many fitting minimal requirements."
    [~] Depth first: search, store filters/sort/pagination (API done + tested), checkout
-       correctness, Eneba look.
+       correctness, Eneba look (tokens, shell and product card done; pages still to build).
+
+12. LOOK & FEEL vs IMPERSONATION / COPYRIGHT
+   Risk: Copying Eneba's logo, game box art or store/payment logos into a public site.
+   [x] Own text wordmark (src/lib/brand.ts), generated SVG covers, generic platform icons,
+       payment methods as text, "not affiliated with Eneba" in the footer.
+   [x] Free font (Montserrat, SIL OFL) self-hosted with its license in frontend/public/fonts.
+   [ ] Covers are cached for a day (Cache-Control max-age=86400). After a cover design change,
+       browsers keep the old image until then; add a version to the URL if that matters.
    [ ] Skip: admin panel, uploads, real payments, seller dashboards.
 
 11. DELIVERABLES (NO EVALUATION WITHOUT THEM)
@@ -106,6 +117,6 @@ Status legend: [ ] todo   [~] partly done   [x] done
 NICE-TO-HAVE TOOLING
    [x] Query layer: plain pgx + hand-written SQL (decided against sqlc: dynamic store filters,
        no codegen step). Rows scanned with pgx.CollectRows into structs.
-   [ ] TanStack Query for caching + per-block loading states (installed).
+   [x] TanStack Query for caching + loading/error states (homepage section, store placeholder).
    [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
    [x] Integration tests against a real Postgres (postgres:17 service in CI, fresh DB per test).

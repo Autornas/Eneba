@@ -3,8 +3,9 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **catalog API** — schema, demo seed (88 products, 6 sellers, 275 offers, ~2,000 keys)
-> and the store/search/product endpoints are in place; the UI comes next.
+> Status: **styling foundation**. Catalog schema, demo seed (88 products), the catalog API, and the
+> Eneba-style shell (header, nav, footer) plus product cards are in place. The store filters,
+> product page, homepage blocks, auth and checkout UIs come next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -31,7 +32,7 @@ cd backend; $env:DATABASE_URL = "postgres://eneba:eneba@localhost:5432/eneba?ssl
 cd frontend; npm install; npm run dev
 ```
 
-Open http://localhost:5173 — the **System status** panel shows the API and database health.
+Open http://localhost:5173 for the store. The API and database health check is at http://localhost:5173/status.
 The API alone: http://localhost:8080/api/health
 
 On start the API runs migrations, loads the demo catalog (`SEED_DEMO_DATA=true`, the default)
@@ -293,13 +294,69 @@ Each item has `slug`, `name`, `image_url`, `platform`, `region`, `kind`, `releas
     detail and listing numbers agree.
 - They run in CI with a `postgres:17` service.
 
+### Styling
+Reference: the eneba.com screenshots in [`docs/design/`](docs/design/). Our result is in
+[`docs/design/implementation/`](docs/design/implementation/). The tokens live in
+[`frontend/src/styles/index.css`](frontend/src/styles/index.css) as Tailwind v4 `@theme` variables, so
+`--color-card` becomes `bg-card`, `text-card` and `border-card`.
+
+**How the values were taken.** Colors are not guessed: a small Node script decoded the PNGs
+(built-in `zlib`, no packages) and took the most common pixel color in each area. Sizes are
+estimated from the screenshots, some of which were taken at about 75 % browser zoom.
+
+| Token | Value | Used for | Source |
+|---|---|---|---|
+| `page` | `#4618ac` | page and header background | measured |
+| `subnav` | `#341281` | secondary navigation band | measured |
+| `band` | `#311178` | darker alternating homepage section | measured |
+| `panel` | `#5825cc` | filter sidebar, category tiles, mobile menu | measured |
+| `raised` | `#3f169a` | tiles and inputs on panels | measured |
+| `chip` | `#2c0e6c` | filter chips, skeletons, image placeholder | measured |
+| `card` | `#1f0a4d` | product card body, active nav tab | measured |
+| `footer` | `#150733` | footer | measured |
+| `accent` | `#63e3c2` | teal card border on hover, badges, focus ring | measured |
+| `accent-text` | `#23c299` | worldwide region (GLOBAL) | measured |
+| `region-local` | `#e76a8c` | region-locked product (EUROPE, …) | measured |
+| `lime` | `#84e916` | discount "-X%" | measured |
+| `buy` | `#fad318` | yellow buy button, active nav text | measured |
+| `cta` | `#cf2254` | red promo pill ("Top deals") | **approximated** (the pill has a gradient and glow) |
+| `ink` / `ink-soft` / `ink-muted` / `ink-placeholder` | `#fff` / `#dcd8e6` / `#b3aac9` / `#aa95d9` | text levels | measured |
+| `--font-sans` | Montserrat 400–800 | all text | **substitute**: Eneba's own font isn't free; Montserrat is the closest free bold geometric sans |
+| `text-micro` / `meta` / `card-title` / `nav` / `price` / `section` | 10 / 11 / 13 / 14 / 22 / 24 px | strip / region & "From" / title / nav / price / headings | **approximated** |
+| `radius-card` / `control` / `cta` | 0 / 2 / 4 px | cards / inputs & outlined buttons / pills & badges | **approximated** (Eneba is nearly square) |
+| `container-shell` | 1080 px | header, sections, footer width | **approximated** (≈ 800 px at 75 % zoom) |
+
+**What we deliberately don't copy.**
+- Eneba's logo: we use our own text wordmark, `keymart.`, set in one constant (`src/lib/brand.ts`).
+- Store and payment logos: platforms get generic icons, and payment methods are text marks.
+- Game box art: product images are our generated SVG covers.
+
+The footer says the site is an independent demo, not affiliated with Eneba.
+
+**CSS decisions worth explaining.**
+- **Product card.**
+  - `aspect-[3/4]` reserves the cover's space before the image loads, so nothing shifts.
+  - A two-line `line-clamp` title with a two-line `min-height` keeps every price in a row on the same baseline.
+  - `tabular-nums` gives digits equal widths, so prices line up.
+  - "Out of stock" takes the same line height as a price, so those cards don't make the row taller.
+  - A transparent 1 px border becomes teal on hover, so the hover state doesn't shift the layout.
+  - Regions use two colors: Eneba colors a region green when it works where the visitor is, and red when it might not. We don't know the visitor's country, so GLOBAL is teal and region-locked is pink.
+- **Covers.** The platform strip is drawn over the bottom of the cover, so covers keep that area free. An `<img>` SVG can't use the page's web fonts, so covers use Arial/Helvetica.
+- **Mobile header.** On mobile the search box gets `order-last w-full`, which wraps it onto its own row under the wordmark and icons; `md:order-none` puts it back inline. Below `md`, a slide-in menu replaces the secondary nav band.
+- **Grid.** It goes from 2 to 6 columns (`sm:3 md:4 lg:5 xl:6`); the 1080 px shell fits six cards of about 170 px.
+- **Font loading.** The font is `preload`ed in `index.html` and uses `font-display: swap`, so text renders immediately in a fallback font, then switches. It's one 38 KB variable file for all weights.
+- **Accessibility.**
+  - Every control has a visible `:focus-visible` ring in the accent color.
+  - There's a skip link.
+  - Cover images have empty `alt`, because the title right below already names the product.
+  - Skeletons and hover zoom are turned off under `prefers-reduced-motion`.
+
 ### Still open
 - **Scope** — what is built in depth, what is left out, and why.
 - **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
 - **Authentication** — sessions vs. JWT, password hashing, cookie flags, CSRF.
 - **Cart** — guest vs. server cart, merge on sign-in.
 - **Checkout** — simulated payment, order states, `FOR UPDATE SKIP LOCKED` key reservation, idempotency.
-- **Styling** — Eneba design tokens and what is approximated.
 - **Known limitations / production next steps**
 
 ## AI usage

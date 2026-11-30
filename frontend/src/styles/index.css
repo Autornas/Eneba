@@ -1,21 +1,96 @@
 @import "tailwindcss";
 
 /*
-  Eneba design tokens.
-  PLACEHOLDER values - replace with exact values from the design reference in docs/.
-  Tailwind v4 turns each --color-* / --font-* into utilities (bg-brand-900, text-accent, font-sans...).
+  Self-hosted Montserrat (SIL OFL, see /fonts/OFL-Montserrat.txt): one variable file covers
+  weights 400-800. Latin subset only (the UI is English). font-display: swap shows text in the
+  fallback font immediately instead of hiding it while the 38 KB file loads.
 */
-@theme {
-  --color-brand-950: #1a0a3c;
-  --color-brand-900: #2a1260;
-  --color-brand-700: #4618ac;
-  --color-accent: #fad945;
-  --color-success: #4ad991;
-  --color-danger: #f45a5a;
-
-  --font-sans: "Inter", system-ui, sans-serif;
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/montserrat-latin-var.woff2") format("woff2");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-body {
-  @apply bg-brand-950 text-white font-sans antialiased;
+/*
+  Design tokens measured from docs/design/*.png (pixel-sampled, see README "Styling").
+  Tailwind v4 turns each token into utilities: --color-card -> bg-card / text-card / border-card,
+  --text-price -> text-price, --radius-cta -> rounded-cta, --container-shell -> max-w-shell.
+*/
+@theme {
+  /* Surfaces, lightest to darkest */
+  --color-panel: #5825cc; /* filter sidebar, category tiles, checkout panel */
+  --color-page: #4618ac; /* page + header background */
+  --color-raised: #3f169a; /* denomination tiles, inputs on panels */
+  --color-subnav: #341281; /* secondary navigation band */
+  --color-band: #311178; /* alternating darker homepage section */
+  --color-chip: #2c0e6c; /* filter chips */
+  --color-card: #1f0a4d; /* product card body, active nav item */
+  --color-footer: #150733; /* footer */
+
+  /* Accents */
+  --color-accent: #63e3c2; /* teal: card hover border, badges */
+  --color-accent-text: #23c299; /* teal text: worldwide region */
+  --color-region-local: #e76a8c; /* pink text: region-locked product */
+  --color-lime: #84e916; /* discount %, cashback */
+  --color-buy: #fad318; /* yellow: primary buy button, active filter */
+  --color-cta: #cf2254; /* red promo pill (approximated) */
+
+  /* Text levels on dark purple */
+  --color-ink: #ffffff; /* primary text */
+  --color-ink-soft: #dcd8e6; /* navigation text */
+  --color-ink-muted: #b3aac9; /* "From", crossed-out retail price, meta */
+  --color-ink-placeholder: #aa95d9; /* search placeholder */
+
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+
+  /* Type scale (px values at 100 % zoom, approximated from the screenshots) */
+  --text-micro: 0.625rem; /* 10px: platform strip */
+  --text-micro--line-height: 1rem;
+  --text-meta: 0.6875rem; /* 11px: region caps, "From", discount */
+  --text-meta--line-height: 1rem;
+  --text-card-title: 0.8125rem; /* 13px: product title, 2 lines */
+  --text-card-title--line-height: 1.125rem;
+  --text-nav: 0.875rem; /* 14px: header + secondary nav */
+  --text-nav--line-height: 1.25rem;
+  --text-price: 1.375rem; /* 22px: card price */
+  --text-price--line-height: 1.75rem;
+  --text-section: 1.5rem; /* 24px: section headings */
+  --text-section--line-height: 2rem;
+
+  /* Eneba uses almost square corners */
+  --radius-card: 0px;
+  --radius-control: 2px; /* inputs, outlined buttons */
+  --radius-cta: 4px; /* promo pill, badges */
+
+  /* Content width of header, sections and footer */
+  --container-shell: 1080px;
+}
+
+@layer base {
+  html {
+    /* Keeps the purple behind the page when iOS/macOS overscrolls. */
+    background-color: var(--color-page);
+  }
+
+  body {
+    @apply bg-page text-ink font-sans antialiased;
+  }
+
+  /* Visible keyboard focus everywhere, in the accent colour; mouse clicks don't show it. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility scrollbar-none {
+  /* Horizontal scrolling nav on mobile without a visible scrollbar. */
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
