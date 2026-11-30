@@ -25,8 +25,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
    Do:
    [x] Vercel rewrite /api/* -> Render (frontend/vercel.json). Browser sees ONE origin.
    [x] Vite dev proxy /api -> localhost:8080 (frontend/vite.config.ts). Same pattern locally.
-   [ ] Session cookie: HttpOnly; Secure; SameSite=Lax; Path=/.
-   [ ] Accept only application/json on mutating endpoints (with SameSite=Lax this covers CSRF).
+   [x] Session cookie: HttpOnly; Secure (COOKIE_SECURE); SameSite=Lax; Path=/; Max-Age 30 days.
+   [x] Accept only application/json on mutating endpoints (httpx.RequireJSON -> 415).
+   [ ] Verify on the live site after merge that the cookie works through the Vercel rewrite
+       (register, reload, still signed in) and that TRUSTED_PROXY_HOPS=2 reads the real client IP.
    [x] Replace REPLACE-WITH-RENDER-SERVICE in vercel.json after the first Render deploy
        (now https://eneba-api-g3pm.onrender.com).
 
@@ -149,3 +151,17 @@ NICE-TO-HAVE TOOLING
    [ ] Cart is client-only: no merge with a server cart after sign-in yet (auth step).
    [ ] /cart page itself has no document.title; checkout button is a placeholder.
    [ ] No component/E2E tests for the product page (only unit + API tests).
+
+15. AUTHENTICATION
+   Risk: stolen sessions, weak password storage, CSRF, credential stuffing, user enumeration,
+         open redirects after login.
+   [x] Server-side sessions; DB stores only SHA-256(token); logout deletes the row.
+   [x] bcrypt cost 10 (measured: ~0.55 s/hash at 0.1 CPU); passwords 8-72 bytes (bcrypt limit).
+   [x] Same error + same bcrypt work for unknown email and wrong password.
+   [x] Per-IP rate limit on login/register (in-memory, 10/min), spoof-resistant X-Forwarded-For read.
+   [x] next= sanitised to same-site relative paths (21 Vitest cases).
+   [x] No passwords, tokens or cookies in logs (request log = method/path/status/timing).
+   [ ] Rate limit is per process and resets on restart; no account lockout/CAPTCHA.
+   [ ] No email verification or password reset (out of scope for the demo).
+   [ ] Duplicate-email 409 reveals that an account exists (accepted sign-up UX trade-off).
+   [ ] No "sign out everywhere" / session list UI (easy: DELETE FROM sessions WHERE user_id = $1).

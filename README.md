@@ -3,9 +3,9 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **product page**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
-> shell, the store (filters, sorting, pagination and search, all in the URL), the product page with
-> offers and editions, and a client cart are in place. Homepage blocks, auth and checkout come next.
+> Status: **authentication**. Catalog schema, demo seed (88 products), the catalog API, the
+> Eneba-style shell, the store, the product page with offers and editions, a client cart, and
+> register / sign in / sign out with server-side sessions are in place. Checkout comes next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -25,8 +25,11 @@ docker compose up -d db
 ```
 
 ```powershell
-cd backend; $env:DATABASE_URL = "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable"; go run ./cmd/api
+cd backend; $env:DATABASE_URL = "postgres://eneba:eneba@localhost:5432/eneba?sslmode=disable"; $env:COOKIE_SECURE = "false"; go run ./cmd/api
 ```
+
+`COOKIE_SECURE=false` is only for local plain http; production keeps the default (`true`). The other
+settings are documented in [`backend/.env.example`](backend/.env.example).
 
 ```powershell
 cd frontend; npm install; npm run dev
@@ -146,10 +149,12 @@ erDiagram
         int position }
 ```
 
-Only the catalog tables (top half) exist so far, in
-[`00002_catalog.sql`](backend/db/migrations/00002_catalog.sql) and
-[`00003_product_edition_group.sql`](backend/db/migrations/00003_product_edition_group.sql). The rest
-arrive with their features.
+Built so far:
+- the catalog tables (top half), in [`00002_catalog.sql`](backend/db/migrations/00002_catalog.sql)
+  and [`00003_product_edition_group.sql`](backend/db/migrations/00003_product_edition_group.sql);
+- `users` and `sessions`, in [`00004_auth.sql`](backend/db/migrations/00004_auth.sql).
+
+Orders and homepage blocks arrive with their features.
 
 | Relationship | Meaning |
 |---|---|
@@ -233,6 +238,13 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 | `GET /api/filters` | Filter panel: facet counts + price range | `/api/filters` |
 | `GET /api/covers/{slug}.svg` | Generated cover image | `/api/covers/elden-ring-pc-steam-key-global.svg` |
 | `GET /api/health` | API + database health | `/api/health` |
+| `POST /api/auth/register` | Create an account and sign in (sets the session cookie) | `{"email":"…","password":"…"}` → 201, 400, 409 |
+| `POST /api/auth/login` | Sign in | → 200, or 401 `invalid email or password`, 429 when rate-limited |
+| `POST /api/auth/logout` | Sign out (deletes the session, clears the cookie) | → 204 |
+| `GET /api/auth/me` | The signed-in user | → 200 `{"user":{…}}` or 401 |
+
+All `POST`/`PUT`/`PATCH`/`DELETE` requests must be `Content-Type: application/json` (415 otherwise),
+which is part of the CSRF protection described under *Authentication*.
 
 `/api/products` parameters:
 
@@ -379,6 +391,107 @@ avoids a request and a history entry on every keystroke.
 - **States.** A skeleton while loading. An error with "Try again". A real 404 page for unknown slugs,
   and a 404 is not retried. Each product sets `document.title`.
 
+### Authentication
+Server-side sessions in Postgres and an HttpOnly cookie. There are no JWTs. A session row can be
+deleted at any time (logout, "sign out everywhere", a banned user), and that takes effect
+immediately. A JWT would stay valid until it expires, unless we added a blocklist, which is a
+session table again.
+
+**The flow, step by step**
+1. **Register** (`POST /api/auth/register`, JSON).
+   - The email is trimmed and format-checked, and the password must be 8–72 bytes.
+   - The password is hashed with bcrypt, which adds its own random salt.
+   - We insert the user. A unique index on `lower(email)` makes `Ann@x.com` and `ann@x.com` the
+     same account; a duplicate gives 409.
+   - Then step 3 runs, so the new user is signed in.
+2. **Login** (`POST /api/auth/login`).
+   - We look up the user by `lower(email)` and check the password with bcrypt.
+   - An unknown email gets the same `401 invalid email or password` as a wrong password, *after a
+     bcrypt comparison against a dummy hash*. Both answers then take the same time, so response
+     time can't reveal which emails have accounts.
+   - Expired sessions are deleted (indexed `DELETE … WHERE expires_at <= now()`), then step 3 runs.
+3. **Start a session.**
+   - We generate 32 random bytes (`crypto/rand`) as the token.
+   - The database stores only `SHA-256(token)`, with the user id and `expires_at = now + 30 days`.
+   - The browser gets the token in a cookie: `session=<token>; HttpOnly; Secure; SameSite=Lax;
+     Path=/; Max-Age=2592000`.
+4. **Every request.**
+   - Middleware `LoadUser` reads the cookie, hashes it and looks up a non-expired session. If one
+     exists, it puts the user in the request context.
+   - `RequireAuth` (used by `/api/auth/me` now, and by orders and checkout later) answers 401 when
+     there's no user.
+5. **Logout** (`POST /api/auth/logout`): deletes the session row and expires the cookie. A copied
+   cookie stops working at that moment.
+6. **Frontend.**
+   - `useAuth` asks `GET /api/auth/me` who is signed in; JavaScript never sees the token.
+   - `ProtectedRoute` sends signed-out users from `/checkout` or `/orders` to
+     `/login?next=/checkout`, and the login page sends them back afterwards.
+   - The `localStorage` cart is untouched by sign-in and sign-out.
+
+**Decisions**
+- **Only a hash of the session token is stored.** If the `sessions` table leaks (backup, dump,
+  SQL injection), the attacker gets hashes, and those can't be turned back into cookies. Plain
+  SHA-256 is enough: the token is 256 random bits, so there's nothing to guess. Passwords are
+  different, because people choose guessable ones; that's why they get slow bcrypt.
+- **bcrypt cost 10, measured.** Timings on a container limited to `--cpus=0.1`, about Render's free
+  tier ([benchmark](backend/internal/auth/bcrypt_bench_test.go)):
+
+  | Cost | This PC | 0.1 CPU |
+  |---|---|---|
+  | 10 | 56 ms | 0.55 s |
+  | 11 | 109 ms | 1.15 s |
+  | 12 | 238 ms | 2.3 s |
+
+  Cost 10 keeps a login under a second on the real server. Each +1 doubles the work for us and
+  for an attacker who has stolen the hashes. Cost 12 would mean 2.3 s per login there, and it
+  would make every login request a much heavier load on a tiny CPU. It's configurable
+  (`BCRYPT_COST`), so a bigger server can raise it.
+- **The 72-byte password limit.** bcrypt ignores everything after the first 72 bytes, so two long
+  passwords that differ only after byte 72 would both be accepted. We reject longer passwords
+  instead of silently truncating them. It's 72 *bytes*, not characters: `ą` is 2 bytes in UTF-8.
+  The frontend checks this with `TextEncoder`, and so does the server.
+- **Cookie flags.**
+  - `HttpOnly`: JavaScript can't read the cookie, so an XSS bug can't steal it.
+  - `Secure`: the cookie is only sent over HTTPS. Turn it off locally with `COOKIE_SECURE=false`.
+  - `SameSite=Lax`: the cookie isn't sent on cross-site POSTs.
+  - The cookie is first-party because of the same-origin setup (Vercel rewrites `/api/*` to Render).
+- **CSRF: `SameSite=Lax` plus JSON-only mutations.**
+  - Cross-site, a browser can only send "simple" requests with cookies: forms and plain fetches.
+    Those can't carry `Content-Type: application/json`.
+  - JSON from another site needs a CORS preflight, which this API never grants.
+  - `httpx.RequireJSON` answers 415 to any other content type.
+  - `SameSite=Lax` already keeps the cookie off cross-site POSTs.
+  - Two independent layers, and no CSRF tokens to manage.
+- **Open redirects are blocked.** `?next=` comes from the URL. `safeNext` only allows plain
+  same-site paths: no `https://…`, `//host`, `/\host` or `javascript:`, and no looping back to
+  `/login`. Anything else goes to `/`. Otherwise our real login page could forward a freshly
+  signed-in user to a phishing site.
+- **Rate limit.** Login and register allow 10 requests per minute per IP, using an in-memory fixed
+  window, and answer 429 with `Retry-After`.
+  - **Reading the client IP behind Vercel.** The chain is browser → Vercel rewrite → Render load
+    balancer → app. Each proxy appends to `X-Forwarded-For`. Entries further left can be written
+    by the client, so we take the entry `TRUSTED_PROXY_HOPS` (2) from the right. A forged
+    leftmost entry doesn't get a fresh bucket (tested).
+  - **Limits.** Counters live in one process: several instances would each count separately, and
+    a restart resets them. Users behind one NAT share a bucket. IPv6 users can rotate addresses.
+    The hop count must match the real deployment; if it's wrong, everyone shares one bucket or the
+    limit becomes spoofable. A real deployment would use Redis or the database, plus account
+    lockout or CAPTCHA.
+- **Duplicate email is a 409**, which reveals that an address has an account. That's the normal
+  sign-up UX; the rate limit makes it expensive to abuse at scale.
+- **Nothing secret is logged.** The request log has method, path, status and timing only: no
+  bodies, cookies or headers. Tokens never leave the cookie and the hash function.
+- **Tests.** Go integration tests cover:
+  - register → me → logout → me = 401, and that the cookie flags and 30-day Max-Age are right;
+  - that only `SHA-256(token)` is stored;
+  - a case-insensitive duplicate (409) and validation errors (400, including 73-byte and multi-byte
+    passwords);
+  - identical errors for a wrong password and an unknown email;
+  - an expired session (401) and its cleanup on login, and a forged cookie;
+  - 415 for non-JSON POSTs, and the rate limit (also with a spoofed header).
+
+  Vitest covers `safeNext` (21 cases) and the form validation.
+
 ### Cart (client side, for now)
 - **Storage.** [`cartReducer.ts`](frontend/src/features/cart/cartReducer.ts) is a pure reducer, and
   the cart is saved in `localStorage` as `{offerId, productSlug, quantity}`. Other open tabs stay in
@@ -457,7 +570,6 @@ The footer says the site is an independent demo, not affiliated with Eneba.
 ### Still open
 - **Scope** — what is built in depth, what is left out, and why.
 - **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
-- **Authentication** — sessions vs. JWT, password hashing, cookie flags, CSRF.
 - **Server cart** — whether to move the cart server-side on sign-in (currently client-only, see above).
 - **Checkout** — simulated payment, order states, `FOR UPDATE SKIP LOCKED` key reservation, idempotency.
 - **Known limitations / production next steps**
