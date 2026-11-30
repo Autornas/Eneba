@@ -22,7 +22,7 @@ func TestCoverTitle(t *testing.T) {
 }
 
 func TestRenderCoverIsWellFormedAndEscaped(t *testing.T) {
-	svg, err := renderCover("evil", `<script>alert(1)</script> & "quotes"`, "gift_card", "Steam")
+	svg, err := renderCover("evil", `<script>alert(1)</script> & "quotes"`, "gift_card")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +34,8 @@ func TestRenderCoverIsWellFormedAndEscaped(t *testing.T) {
 	if err := xml.Unmarshal(svg, new(struct{})); err != nil {
 		t.Fatalf("invalid SVG: %v\n%s", err, s)
 	}
-	if !strings.Contains(s, "GIFT CARD") || !strings.Contains(s, "Steam") {
-		t.Errorf("missing kind or platform label:\n%s", s)
+	if !strings.Contains(s, "GIFT CARD") {
+		t.Errorf("missing kind label:\n%s", s)
 	}
 }
 
