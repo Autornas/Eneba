@@ -16,6 +16,8 @@ var (
 	ErrBadRequest   = errors.New("bad request")
 	ErrUnauthorized = errors.New("unauthorized")
 	ErrConflict     = errors.New("conflict")
+	ErrUnsupported  = errors.New("unsupported media type")
+	ErrTooMany      = errors.New("too many requests")
 )
 
 // clientError carries a message that is safe to show to the API client, plus the
@@ -37,6 +39,18 @@ func BadRequest(format string, args ...any) error {
 func NotFound(format string, args ...any) error {
 	return &clientError{kind: ErrNotFound, msg: fmt.Sprintf(format, args...)}
 }
+
+// Unauthorized returns a 401 error whose message is sent to the client as is.
+func Unauthorized(msg string) error { return &clientError{kind: ErrUnauthorized, msg: msg} }
+
+// Conflict returns a 409 error whose message is sent to the client as is.
+func Conflict(msg string) error { return &clientError{kind: ErrConflict, msg: msg} }
+
+// UnsupportedMediaType returns a 415 error whose message is sent to the client as is.
+func UnsupportedMediaType(msg string) error { return &clientError{kind: ErrUnsupported, msg: msg} }
+
+// TooManyRequests returns a 429 error whose message is sent to the client as is.
+func TooManyRequests(msg string) error { return &clientError{kind: ErrTooMany, msg: msg} }
 
 type errorBody struct {
 	Error string `json:"error"`
@@ -74,9 +88,13 @@ func WriteError(w http.ResponseWriter, err error) {
 		status = http.StatusUnauthorized
 	case errors.Is(err, ErrConflict):
 		status = http.StatusConflict
+	case errors.Is(err, ErrUnsupported):
+		status = http.StatusUnsupportedMediaType
+	case errors.Is(err, ErrTooMany):
+		status = http.StatusTooManyRequests
 	}
 
-	// Only messages built with BadRequest/NotFound reach the client; anything else
+	// Only messages built with the helpers above reach the client; anything else
 	// (a pgx error, a wrapped sentinel) gets the generic status text, so internals
 	// such as SQL never leak.
 	msg := http.StatusText(status)

@@ -63,8 +63,12 @@ func run(logger *slog.Logger) error {
 		"available_keys", counts.AvailableKeys, "out_of_stock_offers", counts.OutOfStockOffers)
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           server.NewRouter(server.Deps{Logger: logger, DB: pool}),
+		Addr: ":" + cfg.Port,
+		Handler: server.NewRouter(server.Deps{
+			Logger: logger, DB: pool,
+			CookieSecure: cfg.CookieSecure, BcryptCost: cfg.BcryptCost,
+			TrustedProxyHops: cfg.TrustedProxyHops, AuthRatePerMin: cfg.AuthRatePerMin,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

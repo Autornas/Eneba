@@ -159,3 +159,27 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Follow-ups**
 - Real cart/checkout with server-side price/stock check and key reservation; homepage blocks; auth.
+
+## 2026-12-01 — Authentication
+
+**Done**
+- Merged PR #7; branched `feat/auth`. Redacted the email addresses in two new reference screenshots (pixel fill, built-in zlib only) and committed all six after the user confirmed.
+- `golang.org/x/crypto` (bcrypt) added with approval. Cost chosen by benchmarking in Docker at `--cpus=0.1`: cost 10 ≈ 0.55 s, cost 12 ≈ 2.3 s → 10.
+- Migration `00004`: users (unique `lower(email)`), sessions (SHA-256 of the token, 30-day expiry, indexes on user and expiry).
+- `internal/auth`: register/login/logout/me, HttpOnly/Secure/SameSite=Lax cookie, dummy-hash timing for unknown emails, expired-session cleanup on login, `LoadUser` + `RequireAuth` middleware.
+- `httpx`: `RequireJSON` (415, CSRF), per-IP fixed-window rate limiter with a trusted-hops `X-Forwarded-For` read (`chi` RealIP removed: spoofable), 401/409/415/429 client errors.
+- Frontend: `useAuth` (TanStack Query on `/api/auth/me`), Eneba-style login/register with inline validation, account menu, `ProtectedRoute` for `/checkout` and `/orders`, `safeNext` against open redirects, `postJson` for mutations.
+- Tests: Go integration tests for the whole flow, cookie flags, stored hash, 409/400/401, expired session, 415 and the rate limit; `ClientIP` and limiter unit tests; Vitest for `safeNext` and form validation (131 frontend tests in total).
+- Browser-verified locally: redirect to login with `next`, register → back to `/checkout`, reload keeps the session, account menu, sign out, wrong password, case-insensitive login, a hostile `next` ignored, cart survives sign-in/out. curl: 415 for a form POST, 429 on the 11th attempt (also with a forged XFF), no secrets in the log.
+
+**Key decisions**
+- Sessions over JWT (instant revocation). Only a token hash is stored.
+- CSRF = `SameSite=Lax` + JSON-only mutations, no CSRF tokens.
+- `TRUSTED_PROXY_HOPS=2` on Render (Vercel → Render LB); to be verified live after merge.
+
+**Bugs found while verifying**
+- Signing out on a protected page landed on `/login?next=…`: clearing the user redirected and unmounted the header before the per-call callback ran. Now it navigates home first, then logs out.
+
+**Follow-ups**
+- Live check after merge: register on eneba-tau.vercel.app, reload, still signed in; rate limit not bypassable with a forged XFF.
+- Checkout and orders (step 8) use `RequireAuth`.

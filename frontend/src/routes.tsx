@@ -1,5 +1,9 @@
 import { createBrowserRouter } from "react-router";
 import { Layout } from "./components/layout/Layout";
+import { AuthLayout } from "./features/auth/AuthLayout";
+import { AuthPage } from "./features/auth/AuthPage";
+import { CheckoutPlaceholder, OrdersPlaceholder } from "./features/auth/placeholders";
+import { ProtectedRoute } from "./features/auth/ProtectedRoute";
 import { CartPage } from "./features/cart/CartPage";
 import { HomePage } from "./features/home/HomePage";
 import { ProductPage } from "./features/product/ProductPage";
@@ -18,8 +22,24 @@ export const router = createBrowserRouter([
       { path: "product/:slug", element: <ProductPage /> },
       { path: "cart", element: <CartPage /> },
       { path: "status", element: <StatusPage /> },
+      {
+        // Signed-in only; signed out -> /login?next=<this page>.
+        element: <ProtectedRoute />,
+        children: [
+          { path: "checkout", element: <CheckoutPlaceholder /> },
+          { path: "orders", element: <OrdersPlaceholder /> },
+        ],
+      },
       { path: "*", element: <NotFoundPage /> },
-      // Later: checkout and orders (behind sign-in).
+    ],
+  },
+  {
+    // Login/register have their own minimal layout, like the reference.
+    element: <AuthLayout />,
+    errorElement: <ErrorPage />,
+    children: [
+      { path: "login", element: <AuthPage mode="login" /> },
+      { path: "register", element: <AuthPage mode="register" /> },
     ],
   },
 ]);
