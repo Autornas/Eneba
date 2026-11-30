@@ -87,3 +87,28 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Store and product page UI on top of these endpoints (debounced search, filter panel, pagination).
 - Optional: zero-result fallback search with a lower threshold; reactive facet counts if the catalog grows.
+
+## 2026-12-01 — Eneba styling foundation
+
+**Done**
+- Merged PR #4 (catalog API); branched `feat/eneba-style`; committed the reference screenshots in `docs/design/`.
+- Pixel-sampled the screenshots (a small Node PNG decoder using only built-in `zlib`) and turned the palette into Tailwind v4 `@theme` tokens: surfaces, accents, text levels, type scale, radii, a 1080px shell.
+- Self-hosted Montserrat (variable woff2, 38 KB, OFL), downloaded with the user's approval.
+- Inline SVG icons; `formatCents` (integer split + Intl, no floats); Button/ButtonLink, Badge, SectionHeading, ProductCard + skeleton, responsive 2→6 column grid with loading/error/empty states.
+- App shell: header (own wordmark `keymart.`, search → `/store?q=`, English | EUR, icons), secondary nav with active state and red deals pill, mobile drawer, footer with payment row and a not-affiliated note.
+- Homepage "Recommended for you" (12 products from the API); `/status` health page; `/store` placeholder showing results for URL filters; product placeholder; router error and 404 pages.
+- Covers redesigned to fit the card (kind badge on top; the bottom stays free for the platform strip).
+- Verified in the browser: desktop/mobile layouts, drawer (Escape), search flow, nav links, error state with the API stopped plus retry, out-of-stock card, clean console.
+
+**Key decisions**
+- Own wordmark and generated art; no Eneba logo, box art or store/payment logos.
+- Montserrat over Outfit or the system font (user's choice): closest free bold geometric sans.
+- Region colour: GLOBAL teal, region-locked pink (we don't know the visitor's country).
+
+**Bugs found while verifying**
+- An expression-bodied `useEffect` returned `scrollTo`'s value and crashed the app on navigation. Fixed with a block body, and a router error page was added.
+- "Out of stock" wrapped to two lines and broke row heights. Fixed.
+
+**Follow-ups**
+- Store page (filter panel, sort control, pagination), product page, homepage blocks.
+- "Waking up the server…" hint during slow loads; versioned cover URLs if covers change again.
