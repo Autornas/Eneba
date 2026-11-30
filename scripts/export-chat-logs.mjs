@@ -6,8 +6,12 @@
 // Source:  ~/.claude/projects/<project-slug>/*.jsonl  (override with CLAUDE_LOG_DIR)
 // Output:  docs/ai-logs/<date>_<session-id-prefix>.md  (one file per session, overwritten on re-run)
 //
-// Redaction: every non-empty line in scripts/redact.local.txt (git-ignored) is replaced
-// with [REDACTED] in the output. Put e-mails, names, tokens etc. there.
+// Redaction: every non-empty line in scripts/redact.local.txt (git-ignored) is replaced,
+// case-insensitively, with [REDACTED] in the output. Put e-mails, names, tokens etc. there.
+// The script refuses to write a file that still contains one of those strings.
+//
+// Exclusion: sessions whose id starts with a line in scripts/exclude-sessions.local.txt
+// (git-ignored) are not exported, e.g. side chats that are not part of the build.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -20,13 +24,21 @@ const slug = repoRoot.replace(/[:\\/]/g, "-");
 const logDir = process.env.CLAUDE_LOG_DIR ?? path.join(os.homedir(), ".claude", "projects", slug);
 const TOOL_RESULT_LIMIT = 4000;
 
-const redactFile = path.join(repoRoot, "scripts", "redact.local.txt");
-const redactions = fs.existsSync(redactFile)
-  ? fs.readFileSync(redactFile, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
-  : [];
+const readList = (name) => {
+  const file = path.join(repoRoot, "scripts", name);
+  return fs.existsSync(file)
+    ? fs.readFileSync(file, "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+    : [];
+};
 
+// Longest first, so a full string is replaced before any shorter part of it.
+const redactions = readList("redact.local.txt").sort((a, b) => b.length - a.length);
+const excludedSessions = readList("exclude-sessions.local.txt");
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const redact = (text) =>
-  redactions.reduce((acc, secret) => acc.split(secret).join("[REDACTED]"), text);
+  redactions.reduce((acc, secret) => acc.replace(new RegExp(escapeRe(secret), "gi"), "[REDACTED]"), text);
+const leaks = (text) => redactions.filter((s) => text.toLowerCase().includes(s.toLowerCase()));
 
 const truncate = (text, limit) =>
   text.length > limit ? `${text.slice(0, limit)}\n… [truncated ${text.length - limit} chars]` : text;
@@ -109,11 +121,18 @@ if (!fs.existsSync(logDir)) {
 }
 
 fs.mkdirSync(outDir, { recursive: true });
-const files = fs.readdirSync(logDir).filter((f) => f.endsWith(".jsonl"));
+const files = fs
+  .readdirSync(logDir)
+  .filter((f) => f.endsWith(".jsonl"))
+  .filter((f) => !excludedSessions.some((prefix) => f.startsWith(prefix)));
 let written = 0;
 for (const f of files) {
   const session = renderSession(path.join(logDir, f));
   if (!session) continue;
+  if (leaks(session.body).length > 0) {
+    console.error(`Refusing to write ${session.name}: a redacted string is still present.`);
+    process.exit(1);
+  }
   fs.writeFileSync(path.join(outDir, session.name), session.body);
   console.log(`wrote docs/ai-logs/${session.name}`);
   written++;

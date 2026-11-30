@@ -11,3 +11,4 @@ tmp/
 .idea/
 scripts/redact.local.txt
 backend/bin/
+scripts/exclude-sessions.local.txt
