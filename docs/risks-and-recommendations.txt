@@ -77,7 +77,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Minimum 2 characters enforced by the API (400 otherwise).
    [ ] Not caught: heavy typos ("eldin rng") and missing spaces ("callofduty"). Option later:
        unaccent, or a fallback query with a lower threshold when there are 0 results.
-   [ ] Debounced search-as-you-type in the header (UI step).
+   [~] Header search submits on Enter to /store?q= (min 2 chars, results page shows "Results for").
+       Not done: live search-as-you-type suggestions (debounced dropdown).
    [ ] As the catalog grows, re-check EXPLAIN: with 88 rows Postgres prefers seq scans (correctly).
 
 8. DIGITAL KEY DELIVERY CONCURRENCY
@@ -96,8 +97,21 @@ Status legend: [ ] todo   [~] partly done   [x] done
 
 10. SCOPE vs 7-DAY DEADLINE
    "A few features done extensively beat many fitting minimal requirements."
-   [~] Depth first: search, store filters/sort/pagination (API done + tested), checkout
-       correctness, Eneba look (tokens, shell and product card done; pages still to build).
+   [~] Depth first: search, store filters/sort/pagination (API + store UI done and tested),
+       checkout correctness, Eneba look (shell, card, store done; product page/home blocks next).
+
+13. STORE PAGE STATE IN THE URL
+   Risk: filters kept in React state drift from the URL (reload/back/share lose the view), and
+         hand-edited links with bad values crash the page or the API (400).
+   [x] URL is the single source of truth (features/store/storeState.ts): parse -> validate ->
+       canonical serialise; invalid values dropped, links canonicalised with history.replace.
+   [x] Quick consecutive clicks: updates are functions on the latest requested state
+       (found while testing: React Router navigations are transitions, closures went stale).
+   [x] keepPreviousData: old results stay (dimmed) while the next page loads; no skeleton flash.
+   [x] Unit tests (Vitest, approved dev dependency) for parsing/serialising and euro -> cents.
+   [ ] No component/E2E tests yet (would need jsdom/Testing Library or Playwright: ask first).
+   [ ] Facet counts don't react to other selected filters (decided: static, see README).
+   [ ] Every filter click adds a history entry; fine for a store, but Back steps through each tick.
 
 12. LOOK & FEEL vs IMPERSONATION / COPYRIGHT
    Risk: Copying Eneba's logo, game box art or store/payment logos into a public site.
