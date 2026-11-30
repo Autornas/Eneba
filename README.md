@@ -3,8 +3,8 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **data model** — catalog schema and demo seed are in place (85 products, 6 sellers,
-> 262 offers, ~1,900 keys); the catalog API and UI come next.
+> Status: **catalog API** — schema, demo seed (88 products, 6 sellers, 275 offers, ~2,000 keys)
+> and the store/search/product endpoints are in place; the UI comes next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -182,8 +182,8 @@ Only the catalog tables (top half) exist so far, in
   public, URL-safe identifiers (`?platform=steam`, `/product/elden-ring-pc-steam-key-global`).
 
 ### Seed data & images
-- The demo catalog (85 products, 6 platforms, 5 regions, 6 fictional sellers, 1–5 offers per
-  product, 0–15 fake `DEMO-…` keys per offer, 24 offers out of stock) is defined in
+- The demo catalog (88 products, 6 platforms, 5 regions, 6 fictional sellers, 1–5 offers per
+  product, 0–15 fake `DEMO-…` keys per offer, 26 offers out of stock) is defined in
   [`internal/seed`](backend/internal/seed). Offer prices and key counts are derived from hashes of
   the slug and seller, so they look random but are identical on every run.
 - **It is a startup step, not a migration.** Migrations describe the schema and must never change
@@ -202,17 +202,100 @@ Plain **pgx** with hand-written SQL instead of sqlc. The store needs optional fi
 `ORDER BY`, which sqlc only handles with `(@x IS NULL OR …)` workarounds. pgx is already a
 dependency and needs no code-generation step.
 
+### API
+
+All endpoints are under `/api`, return JSON, and use prices in integer cents. Errors are
+`{"error": "…"}` with status 400 (invalid parameter) or 404 (unknown product).
+
+| Method & path | Purpose | Example |
+|---|---|---|
+| `GET /api/products` | Store listing: filters, search, sort, pagination | `/api/products?platform=steam,xbox&region=global&kind=game&max_price=2000&sort=discount` |
+| `GET /api/products?q=…` | Search (typo-tolerant) | `/api/products?q=eldn%20ring` → Elden Ring editions first |
+| `GET /api/products/{slug}` | Product page with all offers | `/api/products/minecraft-ps5-psn-key-europe` |
+| `GET /api/filters` | Filter panel: facet counts + price range | `/api/filters` |
+| `GET /api/covers/{slug}.svg` | Generated cover image | `/api/covers/elden-ring-pc-steam-key-global.svg` |
+| `GET /api/health` | API + database health | `/api/health` |
+
+`/api/products` parameters:
+
+| Param | Values | Notes |
+|---|---|---|
+| `platform`, `region`, `kind` | comma-separated slugs, e.g. `steam,xbox` | OR within a param, AND across params; unknown slug → 400 |
+| `min_price`, `max_price` | cents, ≥ 0 | compared with the cheapest in-stock offer |
+| `q` | 2–100 characters | search |
+| `sort` | `relevance`, `price_asc`, `price_desc`, `newest`, `discount`, `name` | default: `relevance` with `q`, `newest` without |
+| `page`, `page_size` | `page` ≥ 1; `page_size` 1–48, default 24 | response has `total`, `total_pages` |
+
+Each item has `slug`, `name`, `image_url`, `platform`, `region`, `kind`, `release_date`,
+`retail_price_cents`, `lowest_price_cents`, `discount_percent`, `offer_count` and `in_stock`.
+
+### Search
+- **One query, three tiers.** A product matches if its name contains the text (`ILIKE '%q%'`) **or**
+  fuzzily matches it (`q <% name`, pg_trgm word similarity). It is ranked
+  `2 (name starts with q) / 1 (contains q) / 0` **+** `word_similarity(q, name)`, so "elden" puts
+  "Elden Ring…" first, and "eldn ring" still finds it through the fuzzy part.
+- **`word_similarity`, not `similarity`.** It compares the query with the best-matching *part* of the
+  name, so a short query isn't penalised by the long edition suffix ("… (PC) Steam Key GLOBAL").
+- **Threshold 0.5** (Postgres default: 0.6), chosen by measuring the seed data:
+
+  | Query | Intended match scores | Best wrong match |
+  |---|---|---|
+  | `eldn ring` | 0.615 | 0.200 |
+  | `cyberpnk` / `cybrpunk` | 0.667 / 0.583 | 0.111 |
+  | `minecrat` / `mincraft` | 0.778 / 0.583 | 0.154 |
+  | `mario cart` | 0.571 | 0.273 |
+  | `stardw` | 0.714 | 0.571 (Starfield) |
+
+  At 0.6 the common one-letter typos (`mincraft`, `cybrpunk`, `mario cart`) would be missed. Below 0.5
+  unrelated names start to appear. Wrong matches above 0.5 are rare and rank below the real ones.
+  Not caught: very broken input like `eldin rng` (0.31) or missing spaces like `callofduty` (0.41).
+- **The threshold is set per transaction** (`set_config('pg_trgm.word_similarity_threshold', '0.5', true)`),
+  so it resets at COMMIT and can't leak to other requests on a pooled connection (Neon uses PgBouncer).
+  Using the `<%` operator, rather than `word_similarity(…) > 0.5`, lets Postgres use the trigram GIN index.
+- **User input is literal.** `%`, `_` and `\` are escaped before building LIKE patterns, and every
+  value is a bound `$n` parameter. `q=%%` matches nothing instead of everything (tested).
+- Minimum 2 characters: shorter queries produce almost no trigrams and would match noise.
+
+### Filtering, sorting, pagination
+- **Out-of-stock products are listed last, not hidden.** A buyer searching for a specific game should
+  see that it exists (and come back later), rather than get "no results". It also keeps totals stable
+  as stock changes. Every sort puts in-stock products first; within each group the chosen sort applies.
+- **The listing price is the cheapest offer that has available keys**: one `LATERAL` sub-query per
+  product (`min(price)` over offers with `EXISTS` an available key). The price filter and price sort
+  use it, so out-of-stock products drop out of price filters. `offer_count` counts only offers
+  with stock.
+- **`discount_percent`** = `100 × (retail − lowest) / retail`, rounded half up with integer math, and
+  never below 0 (some offers are above retail). The SQL and Go versions use the same formula, so the
+  card and the product page always agree (tested for every product).
+- **Filters are validated, not ignored.** An unknown platform/region/kind slug returns 400 listing the
+  allowed values, instead of quietly returning an empty page.
+- **Offset pagination** (`LIMIT/OFFSET`, with `page` and `total_pages`) rather than keyset/cursor:
+  - The store UI needs numbered pages and "page 3 of 4", which keyset pagination can't do without
+    extra queries.
+  - The catalog is small (dozens to a few thousand rows), so `OFFSET` costs nothing noticeable.
+  - Results stay deterministic because every `ORDER BY` ends with `id` as a tie-breaker.
+  - Keyset pagination would win for infinite scroll over large or fast-changing data (no skipped or
+    duplicated rows when items move between pages, and constant cost per page).
+- `total` comes from `count(*) OVER ()` in the same query (one round trip). Only a page past the end
+  runs a separate count.
+- **Facet counts in `/api/filters` are static** (whole catalog), not reactive to the other selected
+  filters. Reactive ("disjunctive") counts need one extra grouped query per facet, each excluding its
+  own filter. That roughly doubles the work per filter change and adds a lot of code to explain, for
+  little gain on 88 products. It's worth revisiting if the catalog grows.
+
 ### Testing
-- Unit tests for pure logic (catalog generation, cover rendering and escaping).
+- Unit tests for pure logic (catalog generation, cover rendering and escaping, error mapping).
 - Integration tests against a real Postgres (`internal/database/dbtest`): each test gets its own
-  freshly migrated database. They cover seed idempotency, sold keys surviving a re-seed, and every
-  catalog constraint. They run in CI with a `postgres:17` service.
+  freshly migrated database. They cover:
+  - seed idempotency, sold keys surviving a re-seed, every catalog constraint;
+  - the catalog API over HTTP: each filter is checked against the full listing filtered in Go, every
+    sort order, pagination, typo and partial searches, LIKE escaping, 400s and 404, and that the
+    detail and listing numbers agree.
+- They run in CI with a `postgres:17` service.
 
 ### Still open
 - **Scope** — what is built in depth, what is left out, and why.
 - **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
-- **Search** — `pg_trgm` ranking (prefix first, then `word_similarity`), thresholds, limits.
-- **Filtering, sorting, pagination**
 - **Authentication** — sessions vs. JWT, password hashing, cookie flags, CSRF.
 - **Cart** — guest vs. server cart, merge on sign-in.
 - **Checkout** — simulated payment, order states, `FOR UPDATE SKIP LOCKED` key reservation, idempotency.
