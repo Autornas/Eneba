@@ -135,3 +135,27 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Follow-ups**
 - Product page with offers; homepage blocks; search suggestions in the header.
+
+## 2026-12-01 — Product page, editions and client cart
+
+**Done**
+- Merged PR #6 (store page); branched `feat/product-page`.
+- Covers: width-based title layout (font 26→18px, hard-split long words, `textLength` safety net) with Go tests. Covers now use an ETag plus a 10-minute max-age instead of a 1-day cache, which had kept stale designs visible.
+- Editions: migration `00003` (`products.edition_group` + index). The seed fills it on insert and backfills NULLs only. `GET /api/products/{slug}` returns `editions` with live prices. Go tests cover the seed, a pre-00003 backfill and the API.
+- Cart: pure reducer and defensive `localStorage` parsing (24 Vitest cases), CartProvider with cross-tab sync, header count badge, `/cart` placeholder with live prices and quantity controls.
+- Product page: breadcrumbs, cover, info blocks, edition switcher, description, offers (recommended + others; out of stock last and disabled), sticky buy box with feedback, "You may also like", mobile buy-box placement + fixed bottom bar, skeleton, error, real 404, `document.title`.
+- `discountPercent` in `lib/money` uses the API's integer formula (tested), so the card, buy box and offers agree.
+- Browser-verified: a game (Elden Ring EUROPE), a gift card, an out-of-stock product (Hogwarts Legacy PC), 404, add to cart up to the stock limit, Buy now → /cart, corrupt and tampered `localStorage`, mobile layout and bottom bar, sticky buy box, "+N offers" jump.
+
+**Key decisions**
+- `edition_group` column rather than a `titles` table: only "find siblings" is needed for now. Backfill is write-once (`IS NULL`).
+- The cart stores no prices; the server re-checks at checkout.
+- The buy box shows the cheapest in-stock offer; the offers list has "Buy" per seller.
+
+**Bugs found while verifying**
+- The cart page silently deleted lines whose offer had disappeared. Now only quantities above live stock are lowered, and unavailable lines stay with a label.
+- Gift cards showed game activation steps ("Activate a Product on Steam"); they now say "Redeem on …".
+- The badge label read "1 items".
+
+**Follow-ups**
+- Real cart/checkout with server-side price/stock check and key reservation; homepage blocks; auth.
