@@ -48,9 +48,19 @@ export type Offer = {
   in_stock: boolean;
 };
 
+/** One platform/region variant of the same title (for the "Other editions" switcher). */
+export type Edition = {
+  slug: string;
+  platform: Ref;
+  region: Ref;
+  lowest_price_cents: number | null;
+  in_stock: boolean;
+};
+
 export type ProductDetail = ProductSummary & {
   description: string;
   offers: Offer[]; // cheapest in-stock first, out-of-stock last
+  editions: Edition[]; // all editions including this one; empty when none are linked
 };
 
 export type Facet = { slug: string; name: string; count: number };
