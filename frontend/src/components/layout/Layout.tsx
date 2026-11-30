@@ -1,22 +1,31 @@
-import { Link, Outlet } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router";
+import { Footer } from "./Footer";
+import { Header } from "./Header";
+import { MobileMenu } from "./MobileMenu";
+import { SecondaryNav } from "./SecondaryNav";
 
-// App shell. Header will host the global search bar, cart and account menu.
+/** App shell used on every page: header, secondary nav, page content, footer. */
 export function Layout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const location = useLocation();
+
+  // New page: start at the top, like a normal site.
+  useEffect(() => window.scrollTo(0, 0), [location.pathname, location.search]);
+
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-page">
-        <div className="mx-auto flex h-16 max-w-7xl items-center px-4">
-          <Link to="/" className="text-xl font-extrabold tracking-tight">
-            eneba
-          </Link>
-        </div>
-      </header>
-      <main className="flex-1">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-buy focus:px-3 focus:py-2 focus:text-card">
+        Skip to content
+      </a>
+      <Header onOpenMenu={() => setMenuOpen(true)} />
+      <SecondaryNav />
+      <MobileMenu open={menuOpen} onClose={closeMenu} />
+      <main id="main" className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-white/10 py-6 text-center text-sm text-white/50">
-        Internship assignment demo — no real purchases.
-      </footer>
+      <Footer />
     </div>
   );
 }
