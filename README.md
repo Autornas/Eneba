@@ -5,6 +5,9 @@ product page with seller offers, checkout with key delivery, and authentication.
 
 > Status: **skeleton** — only the end-to-end health check (frontend → API → database) is implemented.
 
+**Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
+(The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
+
 | Layer    | Tech                                              | Hosting            |
 |----------|---------------------------------------------------|--------------------|
 | Frontend | React, TypeScript, Vite, Tailwind CSS v4, TanStack Query, React Router | Vercel |

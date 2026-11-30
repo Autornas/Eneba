@@ -7,8 +7,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
    Risk: Free web service sleeps after ~15 min idle; first request takes ~30-60 s.
          A reviewer opening the URL may see an empty homepage.
    Do:
-   [~] Keep-warm ping of /api/health every 10 min (.github/workflows/keep-warm.yml,
-       needs repo variable KEEP_WARM_URL). One 24/7 service fits in 750 free hours/month.
+   [x] Keep-warm ping of /api/health every 10 min (.github/workflows/keep-warm.yml,
+       repo variable KEEP_WARM_URL = https://eneba-tau.vercel.app/api/health, so each ping
+       also exercises the Vercel rewrite). One 24/7 service fits in 750 free hours/month.
+       Note: GitHub may delay scheduled runs, so a gap > 15 min (= a cold start) can still happen.
    [ ] Skeleton loaders on every data block.
    [ ] "Waking up the server..." message if a request takes > ~5 s.
    [ ] Retry once in the API client on 502/504 (Vercel proxy timeout during a cold start).
@@ -82,12 +84,12 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [ ] Skip: admin panel, uploads, real payments, seller dashboards.
 
 11. DELIVERABLES (NO EVALUATION WITHOUT THEM)
-   [ ] GitHub link.
-   [ ] Public free-tier URL (Vercel + Render + Neon).
+   [x] GitHub link: https://github.com/Autornas/Eneba (public).
+   [x] Public free-tier URL: https://eneba-tau.vercel.app (Vercel -> Render -> Neon).
    [x] Chat log export: node scripts/export-chat-logs.mjs -> docs/ai-logs/
        (add personal data to scripts/redact.local.txt before committing).
 
 NICE-TO-HAVE TOOLING
    [ ] sqlc for type-safe queries (sqlc.yaml is ready, queries go in backend/db/queries).
    [ ] TanStack Query for caching + per-block loading states (installed).
-   [ ] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
+   [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
