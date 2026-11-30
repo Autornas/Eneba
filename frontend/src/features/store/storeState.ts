@@ -34,6 +34,9 @@ export type StoreState = {
   page: number; // 1-based
 };
 
+/** A filter change: computes the next state from the current one (like a React state updater). */
+export type StoreChange = (current: StoreState) => StoreState;
+
 /** Slugs that exist, from GET /api/filters. Without them only the slug format is checked. */
 export type KnownSlugs = { platforms: readonly string[]; regions: readonly string[] };
 
