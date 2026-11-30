@@ -45,8 +45,12 @@ Status legend: [ ] todo   [~] partly done   [x] done
 
 5. RENDER: EPHEMERAL DISK, NO PRE-DEPLOY COMMAND ON FREE TIER
    [x] Migrations embedded in the binary (go:embed + goose) and run on startup.
-   [ ] Seed data also embedded / run on startup (idempotent).
-   [ ] Images: external URLs or frontend/public, never local uploads on Render.
+   [x] Seed data compiled into the binary (internal/seed) and run on startup; idempotent
+       (ON CONFLICT DO NOTHING on natural keys), proven by an integration test.
+   [x] Images: generated SVG covers served by the API (/api/covers/{slug}.svg); nothing stored
+       on Render's disk, no third-party image host.
+   [ ] Seed runs on every start (6 statements in one transaction). If startup time on Render
+       becomes an issue, skip it when the catalog already has the expected row counts.
 
 6. "EACH HOMEPAGE BLOCK HAS ITS OWN BACKEND SERVICE OR DATABASE"
    Risk: Real separate services on the free tier = multiple cold starts, more infra to explain.
@@ -61,7 +65,7 @@ Status legend: [ ] todo   [~] partly done   [x] done
    Risk: Trigrams are weak for very short queries and partial words.
    Do:
    [x] pg_trgm extension enabled in the first migration.
-   [ ] GIN index: CREATE INDEX ... USING gin (name gin_trgm_ops).
+   [x] GIN index: CREATE INDEX ... USING gin (name gin_trgm_ops) (migration 00002).
    [ ] Query: prefix ILIKE 'q%' ranked first, then word_similarity(q, name) above a threshold.
    [ ] Tune threshold (pg_trgm.word_similarity_threshold), maybe unaccent.
    [ ] Debounced search-as-you-type in the header; minimum 2 chars.
@@ -69,6 +73,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
 8. DIGITAL KEY DELIVERY CONCURRENCY
    Risk: Two simultaneous buyers receive the same key, or a double-click charges twice.
    Do:
+   [~] Schema ready: keys.status CHECK (available/reserved/sold), keys(offer_id, status) index,
+       stock derived from available keys (no counter to drift). Planned: order_items.key_id UNIQUE.
    [ ] Reserve keys in one transaction: SELECT ... FOR UPDATE SKIP LOCKED LIMIT n.
    [ ] Idempotency key on POST /api/checkout.
    [ ] Order state machine: pending -> paid -> fulfilled (or failed/cancelled).
@@ -94,3 +100,4 @@ NICE-TO-HAVE TOOLING
        no codegen step). Rows scanned with pgx.CollectRows into structs.
    [ ] TanStack Query for caching + per-block loading states (installed).
    [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
+   [x] Integration tests against a real Postgres (postgres:17 service in CI, fresh DB per test).
