@@ -12,7 +12,10 @@ export function Layout() {
   const location = useLocation();
 
   // New page: start at the top, like a normal site.
-  useEffect(() => window.scrollTo(0, 0), [location.pathname, location.search]);
+  // Block body on purpose: an effect may only return a cleanup function, never scrollTo's result.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname, location.search]);
 
   return (
     <div className="flex min-h-screen flex-col">
