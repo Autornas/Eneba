@@ -90,6 +90,7 @@ Status legend: [ ] todo   [~] partly done   [x] done
        (add personal data to scripts/redact.local.txt before committing).
 
 NICE-TO-HAVE TOOLING
-   [ ] sqlc for type-safe queries (sqlc.yaml is ready, queries go in backend/db/queries).
+   [x] Query layer: plain pgx + hand-written SQL (decided against sqlc: dynamic store filters,
+       no codegen step). Rows scanned with pgx.CollectRows into structs.
    [ ] TanStack Query for caching + per-block loading states (installed).
    [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
