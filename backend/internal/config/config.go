@@ -12,6 +12,7 @@ type Config struct {
 	Port        string
 	DatabaseURL string
 	DBMaxConns  int32
+	SeedDemo    bool // load the demo catalog on startup (SEED_DEMO_DATA, default true)
 }
 
 func Load() (Config, error) {
@@ -20,6 +21,15 @@ func Load() (Config, error) {
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		DBMaxConns:  5,
+		SeedDemo:    true,
+	}
+
+	if v := os.Getenv("SEED_DEMO_DATA"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return Config{}, errors.New("SEED_DEMO_DATA must be true or false")
+		}
+		cfg.SeedDemo = b
 	}
 
 	if v := os.Getenv("DB_MAX_CONNS"); v != "" {

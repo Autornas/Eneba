@@ -14,6 +14,7 @@ import (
 
 	"github.com/Autornas/Eneba/backend/internal/config"
 	"github.com/Autornas/Eneba/backend/internal/database"
+	"github.com/Autornas/Eneba/backend/internal/seed"
 	"github.com/Autornas/Eneba/backend/internal/server"
 )
 
@@ -45,6 +46,21 @@ func run(logger *slog.Logger) error {
 	if err := database.Migrate(ctx, pool); err != nil {
 		return err
 	}
+
+	if cfg.SeedDemo {
+		if err := seed.Run(ctx, pool); err != nil {
+			return err
+		}
+	}
+	counts, err := seed.Count(ctx, pool)
+	if err != nil {
+		return err
+	}
+	logger.Info("catalog",
+		"seeded", cfg.SeedDemo,
+		"platforms", counts.Platforms, "regions", counts.Regions, "sellers", counts.Sellers,
+		"products", counts.Products, "offers", counts.Offers, "keys", counts.Keys,
+		"available_keys", counts.AvailableKeys, "out_of_stock_offers", counts.OutOfStockOffers)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
