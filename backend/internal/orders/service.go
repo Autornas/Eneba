@@ -18,13 +18,16 @@ import (
 )
 
 type Service struct {
-	db       *pgxpool.Pool
-	store    *Store
-	payments PaymentProvider
+	db        *pgxpool.Pool
+	store     *Store
+	payments  PaymentProvider
+	listeners []FulfilmentListener
 }
 
-func NewService(db *pgxpool.Pool, payments PaymentProvider) *Service {
-	return &Service{db: db, store: NewStore(db), payments: payments}
+// NewService builds the orders service. listeners are told about every fulfilled order
+// (events.go); the bestsellers block is one.
+func NewService(db *pgxpool.Pool, payments PaymentProvider, listeners ...FulfilmentListener) *Service {
+	return &Service{db: db, store: NewStore(db), payments: payments, listeners: listeners}
 }
 
 // CheckoutResult is the order plus whether it was replayed from an earlier request.
@@ -43,6 +46,7 @@ var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 //     FOR UPDATE SKIP LOCKED, link them to order items. Short on stock -> roll back, 409.
 //  3. charge the payment provider, OUTSIDE any transaction
 //  4. TRANSACTION 2: approved -> paid, keys sold, fulfilled; declined -> keys released, failed
+//  5. fulfilled -> tell the FulfilmentListeners (bestsellers), after the commit
 func (s *Service) Checkout(ctx context.Context, userID int64, idemKey string, req CheckoutRequest) (CheckoutResult, error) {
 	items, err := validate(idemKey, req)
 	if err != nil {
@@ -167,7 +171,11 @@ func (s *Service) Checkout(ctx context.Context, userID int64, idemKey string, re
 		return CheckoutResult{}, err
 	}
 	o, err := s.store.Order(ctx, userID, orderID)
-	return CheckoutResult{Order: o}, err
+	if err != nil {
+		return CheckoutResult{}, err
+	}
+	s.notify(ctx, o) // after commit; only fulfilled orders are sent
+	return CheckoutResult{Order: o}, nil
 }
 
 func (s *Service) replay(ctx context.Context, userID int64, idemKey string, hash []byte) (CheckoutResult, error) {
