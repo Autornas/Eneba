@@ -204,7 +204,10 @@ export function SearchBox({ initialQuery, className }: { initialQuery: string; c
                 className={cx("flex cursor-pointer items-center gap-3 px-3 py-2", combo.active === i && "bg-panel shadow-[inset_3px_0_0_var(--color-accent)]")}
               >
                 <div className="h-12 w-9 shrink-0 overflow-hidden bg-chip">
-                  {p.image_url && <img src={p.image_url} alt="" width={36} height={48} loading="lazy" className="h-full w-full object-cover" />}
+                  {/* Not loading="lazy": the browser never started the request for images in this
+                      list (seen live), and lazy buys nothing here. At most 6 tiny SVGs, all
+                      visible the moment the list opens. */}
+                  {p.image_url && <img src={p.image_url} alt="" width={36} height={48} decoding="async" className="h-full w-full object-cover" />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-sm leading-snug text-ink-soft">
