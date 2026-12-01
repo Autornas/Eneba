@@ -429,3 +429,32 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Follow-ups**
 - Enforce the CSP after watching the live console; optional `report-to` endpoint.
+
+## 2026-12-01 — Polish live check (end-to-end on eneba-tau.vercel.app)
+
+**Done**
+- Merged PR #18 (step 11) after 6/6 checks. Vercel served the new bundle about 30 s later; Render answered `/api/auth/me` with 200 about 75 s later.
+- Headers on `/` (curl):
+  - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`;
+  - `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`;
+  - `Permissions-Policy`, and the full `Content-Security-Policy-Report-Only`;
+  - Vercel adds `Strict-Transport-Security` itself.
+  - The API responses through the rewrite carry nosniff/XFO/frame-ancestors too.
+- `/api/auth/me` signed out → `{"user":null}`. `robots.txt`, `favicon.svg` and `og-image.jpg` are served.
+- Browser pane:
+  - `/no-such-page` → "Page not found | keymart." with the 404 page;
+  - the footer shows the demo-shop notice and no card brands;
+  - no "Waking up the server…" notice on any of five pages (warm server);
+  - zero CSP report-only violations.
+- End-to-end, with a throwaway account the user registered in the pane. I don't type passwords on production. The first "Registered" hadn't reached the pane (it was hidden and still held the older account with orders #1 and #2), so I checked for 0 orders before buying.
+  1. Search "stardw valley" (typo) → 3 Stardew Valley editions, "Valley" bold, covers loaded → ↓↓ Enter opens the GOG edition.
+  2. Add to cart → cart: 1 item, €10.59.
+  3. Declined test payment → "Payment declined. Nothing was charged and your cart is unchanged." Order #3 failed; offer 83 stock stays 4.
+  4. Succeeding test payment → `/orders/4` "Thanks! Here are your keys", one DEMO key with a Copy button; offer 83 stock 4 → 3.
+  5. My orders → #4 Completed, #3 Payment declined.
+  6. Sign out → `/me` null; `/api/orders` and `/api/orders/4` → 401; the header shows the sign-in link.
+- Console: no JavaScript errors and no CSP reports. A fresh signed-out walk through six pages added no error lines. The only lines are failed-request notices for expected API statuses from the run and my probes (402 for the declined payments, 401s after sign-out).
+
+**Notes**
+- No live screenshots saved: the pane's header shows the signed-in account.
+- A declined payment answers 402, which Chrome lists as a failed request in the console. That's the intended API status, not a bug.
