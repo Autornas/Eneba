@@ -1,8 +1,8 @@
-import { type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { useCart } from "../../features/cart/CartContext";
 import { BRAND_NAME } from "../../lib/brand";
-import { CartIcon, HeartIcon, MenuIcon, SearchIcon } from "../icons";
+import { SearchBox } from "../../features/search/SearchBox";
+import { CartIcon, HeartIcon, MenuIcon } from "../icons";
 import { AccountMenu } from "./AccountMenu";
 
 /**
@@ -10,17 +10,10 @@ import { AccountMenu } from "./AccountMenu";
  * Mobile: menu button, wordmark and icons on one row; the search wraps onto its own full-width row.
  */
 export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const currentQ = location.pathname === "/store" ? (params.get("q") ?? "") : "";
   const { count } = useCart();
-
-  function onSearch(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-    if (q.length >= 2) navigate(`/store?q=${encodeURIComponent(q)}`);
-  }
 
   return (
     <header className="bg-page">
@@ -40,23 +33,7 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         </Link>
 
         {/* order-last + w-full puts the search on its own row on mobile; md:order-none brings it back inline. */}
-        <form role="search" onSubmit={onSearch} className="order-last w-full md:order-none md:flex-1">
-          <label className="flex h-11 items-center gap-3 rounded-control border border-ink px-3 focus-within:border-accent md:h-12">
-            <SearchIcon className="shrink-0" />
-            <span className="sr-only">Search the store</span>
-            <input
-              key={currentQ} // re-initialise when the URL's q changes (back/forward)
-              name="q"
-              type="search"
-              defaultValue={currentQ}
-              required
-              minLength={2}
-              maxLength={100}
-              placeholder="Search games, gift cards and more"
-              className="min-w-0 flex-1 bg-transparent text-nav font-semibold text-ink placeholder:text-ink-placeholder focus:outline-none"
-            />
-          </label>
-        </form>
+        <SearchBox initialQuery={currentQ} className="order-last w-full md:order-none md:flex-1" />
 
         <span className="hidden shrink-0 text-xs font-semibold whitespace-nowrap lg:block">
           English <span className="px-1 text-ink-muted">|</span> EUR
