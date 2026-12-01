@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Autornas/Eneba/backend/internal/catalog"
 	"github.com/Autornas/Eneba/backend/internal/config"
 	"github.com/Autornas/Eneba/backend/internal/database"
 	"github.com/Autornas/Eneba/backend/internal/orders"
@@ -70,6 +71,16 @@ func run(logger *slog.Logger) error {
 		return err
 	}
 	logger.Info("stale reservations released", "keys", released)
+
+	// Re-send recent fulfilled orders to the bestsellers block. It ignores orders it has already
+	// counted, so this only fills gaps: a notification lost to a crash right after a checkout,
+	// or orders placed before the block existed.
+	bestsellersSvc := server.NewBestsellers(pool, catalog.NewService(catalog.NewStore(pool)))
+	replayed, err := orders.NewService(pool, nil, bestsellersSvc).ReplayFulfilled(ctx, time.Now().Add(-orders.ReplayWindow))
+	if err != nil {
+		return err
+	}
+	logger.Info("fulfilled orders replayed to listeners", "orders", replayed)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
