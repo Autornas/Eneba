@@ -51,7 +51,9 @@ Status legend: [x] done   [-] decided not to do in this project (reason given)
    [x] Re-checked the free-tier limits (step 12): Neon free = 100 CU-hours/month per project,
        scale to zero after 5 idle minutes (fixed on Free); Render free = 750 instance-hours.
    [x] Keep-warm hit /api/health (a DB query), and so did Render's own health check, every 5 s
-       (seen in Render's request log): Neon never suspended, ~730 h/month = over the limit.
+       (seen in Render's request log): while Render was awake, Neon never suspended. Measured
+       1.33 CU-h on Dec 1 (~16.7 h) = ~60 CU-h/month, kept under 100 only because Render slept
+       when GitHub ran keep-warm late; a reliably warm Render would mean ~180+ CU-h.
        Fixed: GET /api/livez (no DB) for Render's health check and the keep-warm cron, the
        maintenance loop hourly, idle connections closed after 1 min. Estimate now ~15 CU-h/month
        plus visitors. docs/architecture.md "Free tier budget".

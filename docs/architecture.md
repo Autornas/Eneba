@@ -1358,13 +1358,19 @@ The two free tiers pull in opposite directions:
 **What I found (step 12).** Render's request log showed `GET /api/health` **every 5 seconds**:
 that is Render's own health check (`healthCheckPath` in `render.yaml`). `/api/health` runs a
 database query.
-- So Neon never had 5 idle minutes and ran 24/7: about 730 hours a month, at least 180 CU-hours
-  at the smallest size (0.25 CU).
-- That is almost twice the free allowance. Past it, Neon suspends the database until the next
-  month and the site stops working.
+- So while the Render instance was awake, Neon never had 5 idle minutes.
 - The keep-warm cron (every 10 min, also `/api/health`) and the maintenance loop (every 15 min)
-  would on their own have kept the database awake about two-thirds of the time: roughly
-  120 CU-hours, still over the limit.
+  touched the database too.
+
+**Measured** in the Neon console: **1.33 CU-hours** on 1 December, up to about 16:40 UTC. That
+projects to roughly **60 CU-hours a month**: under the limit, but more than half of it.
+- It isn't the worst case only because Render itself slept part of the time. GitHub runs
+  scheduled workflows late, so keep-warm sometimes missed Render's 15-minute window, and a
+  sleeping Render sends no health checks.
+- With a reliably warm Render, the same setup would keep Neon awake 24/7: about 730 hours, at
+  least 180 CU-hours at the smallest size (0.25 CU), which is over the allowance. Past it, Neon
+  suspends the database until the next month and the site stops working.
+- So the usage depended on how late GitHub's cron happened to run. The fix removes that.
 
 **The fix:** only the things that need the database touch it.
 
@@ -1378,7 +1384,7 @@ database query.
 
 `/api/health`, with its real database round-trip, stays for the status page and for people.
 
-**Estimate after the fix:**
+**Estimate after the fix** (to confirm in the Neon console after a few days):
 - With no visitors, the database wakes once an hour for the loop and sleeps again after about
   5 minutes: around 60 hours a month, about 15 CU-hours.
 - Visitors add their own active time (5 minutes after the last query).
