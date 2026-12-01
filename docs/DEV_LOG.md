@@ -222,3 +222,19 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 - No refund path when a payment outlives its reservation (409 + log only).
 - The footer's payment-brand strip (VISA, Mastercard, …) may read as "cards accepted"; consider removing it.
 - Live check on eneba-tau.vercel.app after merge (the user signs in; I check the purchase from the page).
+
+## 2026-12-01 — Checkout live check
+
+**Done**
+- Merged PR #11 (checkout) after all 6 CI checks passed. Render was serving it about 90 s later: `/api/health` ok, and `GET /api/orders` and `POST /api/checkout` answer 401 when signed out. Migration `00005` ran on startup.
+- Live purchase on eneba-tau.vercel.app. The user signed in in the browser pane; I don't enter passwords on the production site.
+  - Signed out, Checkout → `/login?next=/checkout` → back to `/checkout` after sign-in, cart intact.
+  - Declined test payment: message shown, order #1 `failed`, cart kept, stock unchanged (4).
+  - Succeeding test payment: `/orders/2` with one key and a Copy button, cart and attempt key cleared, stock 4 → 3.
+  - My orders: #2 Completed above #1 Payment declined. `GET /api/orders/999999` → 404.
+
+**Not checked live**
+- Another user's order → 404 (needs a second account; covered by the Go integration tests).
+
+**Follow-ups**
+- Unchanged from step 8: no refund path when a payment outlives its reservation; consider removing the footer's payment-brand strip.
