@@ -34,7 +34,7 @@
   /* Accents */
   --color-accent: #63e3c2; /* teal: card hover border, badges */
   --color-accent-text: #23c299; /* teal text: worldwide region */
-  --color-region-local: #e76a8c; /* pink text: region-locked product */
+  --color-region-local: #f59bb3; /* pink text: region-locked product. Was #e76a8c (sampled); lightened to reach WCAG AA 4.5:1 on page/raised/card */
   --color-lime: #84e916; /* discount %, cashback */
   --color-buy: #fad318; /* yellow: primary buy button, active filter */
   --color-cta: #cf2254; /* red promo pill (approximated) */
@@ -43,7 +43,7 @@
   --color-ink: #ffffff; /* primary text */
   --color-ink-soft: #dcd8e6; /* navigation text */
   --color-ink-muted: #b3aac9; /* "From", crossed-out retail price, meta */
-  --color-ink-placeholder: #aa95d9; /* search placeholder */
+  --color-ink-placeholder: #b9a8e2; /* search placeholder. Was #aa95d9; lightened to 4.9:1 on the page and 5.4:1 on inputs */
 
   --font-sans: "Montserrat", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
 

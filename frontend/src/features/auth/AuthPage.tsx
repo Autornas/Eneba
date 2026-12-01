@@ -126,7 +126,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             {mutation.isPending ? "Please wait…" : c.submit}
           </button>
         </form>
-        <p className="mt-6 text-xs text-ink-muted">
+        <p className="mt-6 text-xs text-ink-soft">
           Demo shop: no real purchases. Your password is stored only as a bcrypt hash.
         </p>
       </div>

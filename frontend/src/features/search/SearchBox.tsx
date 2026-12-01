@@ -221,7 +221,7 @@ export function SearchBox({ initialQuery, className }: { initialQuery: string; c
                       ),
                     )}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1 text-meta text-ink-muted">
+                  <p className="mt-0.5 flex items-center gap-1 text-meta text-ink-soft">
                     <PlatformIcon slug={p.platform.slug} size={12} />
                     {p.platform.name}
                   </p>
@@ -245,7 +245,7 @@ export function SearchBox({ initialQuery, className }: { initialQuery: string; c
                 )}
               >
                 See all results for “{typed}”
-                {data && data.query === typed && <span className="font-semibold text-ink-muted"> ({data.total})</span>}
+                {data && data.query === typed && <span className="font-semibold text-ink-soft"> ({data.total})</span>}
               </li>
             )}
           </ul>
