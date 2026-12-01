@@ -43,11 +43,11 @@ export function CheckboxFilter({
           <SearchIcon size={16} className="shrink-0 text-ink-soft" />
         </div>
       )}
-      <ul className="md:space-y-2.5">
+      <ul className="md:space-y-1">
         {visible.map((o) => (
           <li key={o.slug}>
             {/* The whole row is the label, so the text and count are clickable too. */}
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm md:min-h-0">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm md:min-h-7">
               <input
                 type="checkbox"
                 checked={selected.includes(o.slug)}

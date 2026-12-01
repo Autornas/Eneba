@@ -134,7 +134,9 @@ function ProductNotFound({ slug }: { slug: string }) {
 
 function ProductSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading product" className="mx-auto max-w-shell animate-pulse px-4 py-5 motion-reduce:animate-none">
+    // min-h-screen: the footer starts below the fold, so it doesn't jump down when the (taller)
+    // product arrives (Lighthouse measured a 0.29 layout shift on desktop before this).
+    <div aria-busy="true" aria-label="Loading product" className="mx-auto min-h-screen max-w-shell animate-pulse px-4 py-5 motion-reduce:animate-none">
       <div className="h-3 w-64 rounded-control bg-chip" />
       <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex gap-5">

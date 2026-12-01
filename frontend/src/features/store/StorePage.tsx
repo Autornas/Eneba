@@ -117,6 +117,8 @@ export function StorePage() {
       <div className="mt-5 grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
         {/* Desktop: sidebar. Phones get the same panel inside a drawer (see MobileFilters). */}
         <aside aria-label="Filters" className="hidden self-start md:block">
+          {/* The sections are h3s: this keeps the outline h1 > h2 > h3 (the phone drawer has a visible h2). */}
+          <h2 className="sr-only">Filters</h2>
           {sidebar}
         </aside>
 
@@ -151,6 +153,8 @@ export function StorePage() {
             />
           </div>
 
+          {/* Product cards are h3s; this h2 keeps the outline h1 > h2 > h3 on phones too. */}
+          <h2 className="sr-only">Products</h2>
           {/* Previous results stay visible but dimmed while the next page/filter loads. */}
           <div className={updating ? "opacity-60 transition-opacity" : "transition-opacity"}>
             <ProductGridState
