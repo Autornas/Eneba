@@ -1,5 +1,9 @@
-# Pings the API every 10 minutes so Render's free instance (and Neon) don't go to sleep.
-# Set repository variable KEEP_WARM_URL, e.g. https://<your-app>.vercel.app/api/health
+# Pings the API every 10 minutes so Render's free instance doesn't go to sleep.
+# It calls /api/livez, which does NOT touch the database, so Neon can still scale to zero
+# (free plan: 100 compute-hours a month). The first visitor after a quiet spell waits a few
+# hundred ms for Neon to resume, instead of ~a minute for Render to boot.
+# Repository variable KEEP_WARM_URL: the site, e.g. https://<your-app>.vercel.app (any path on
+# it is ignored, so the older value .../api/health keeps working).
 name: Keep warm
 on:
   schedule:
@@ -11,4 +15,9 @@ jobs:
     if: ${{ vars.KEEP_WARM_URL != '' }}
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS --max-time 90 --retry 2 "${{ vars.KEEP_WARM_URL }}"
+      - name: Ping /api/livez (no database)
+        env:
+          KEEP_WARM_URL: ${{ vars.KEEP_WARM_URL }}
+        run: |
+          origin=$(printf '%s' "$KEEP_WARM_URL" | grep -oE '^https?://[^/]+')
+          curl -fsS --max-time 90 --retry 2 "$origin/api/livez"

@@ -458,3 +458,42 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Notes**
 - No live screenshots saved: the pane's header shows the signed-in account.
 - A declined payment answers 402, which Chrome lists as a failed request in the console. That's the intended API status, not a bug.
+
+## 2026-12-01 — Step 12: ready to submit
+
+**Done**
+- Merged PR #19 (polish live check).
+- **README** rewritten for a reviewer with 5 minutes:
+  - live URL and the "demo shop, test payments only" notice;
+  - "try it in 2 minutes" with typo searches;
+  - a table mapping each assignment requirement → how → where in the code;
+  - an architecture diagram, short key decisions with links, limitations with next steps, the deliverables.
+  - The long write-ups (1,340 lines) moved to `docs/architecture.md`, with links rewritten and every link and anchor checked. Code comments now point there. The four comments in applied migrations stay unedited.
+- **Fresh-clone test:** cloned the repo into an empty temp folder and followed the README exactly.
+  - DB, API (migrations + seed of 88 products), frontend and both test suites worked unchanged.
+  - The README now states versions (Go 1.27+, Node 24+) and "one terminal per block, from the repo root".
+- **Secrets check:** all 138 commits on all branches (`git log -p --all`) for:
+  - Neon passwords (`npg_`) and connection strings with credentials;
+  - GitHub, Render, AWS and Anthropic/OpenAI keys, private keys, bearer tokens and session cookie values.
+
+  Nothing found; the only Neon host name is a placeholder. `.env.example` now also documents `TEST_DATABASE_URL` and the `KEEP_WARM_URL` repository variable.
+- **Free tier:**
+  - Render's request log showed its health check calling `/api/health` (a DB query) every 5 s.
+  - Neon console, measured with the user signed in: 1.33 CU-h on Dec 1, about 60 CU-h/month projected (limit 100). It stayed under only because Render slept when GitHub ran keep-warm late.
+  - Fix: `GET /api/livez` (no DB) for Render's health check (`render.yaml`) and keep-warm; maintenance loop hourly; idle DB connections closed after 1 min. Estimate about 15 CU-h/month plus visitors; to confirm in the console after a few days.
+- **Risks checklist:** final; every item is done `[x]` or explained `[-]`.
+- **Chat logs:** final export as the last commit; redaction rules extended (git-ignored); `docs/ai-logs/README.md` lists every published session.
+
+**Deliverables**
+
+| Deliverable | Where | Status |
+|---|---|---|
+| GitHub repository | https://github.com/Autornas/Eneba | public, `main` is the submission |
+| Public URL (free tier) | https://eneba-tau.vercel.app (Vercel + Render + Neon) | live; end-to-end checked after every step |
+| Full agent chat log | `docs/ai-logs/` (`2026-11-30_9db1d6fc.md` main session, `2026-11-30_36e04479.md` hand-off session) | exported, redacted, scanned |
+| How to run, decisions, limitations | `README.md`, `docs/architecture.md` | done |
+| Risks and status | `docs/risks-and-recommendations.txt` | all items closed or explained |
+
+**After merging this**
+- Render applies the new `healthCheckPath` when its blueprint syncs; check the service's settings show `/api/livez`.
+- Check the Neon usage graph a few days later.

@@ -1,7 +1,7 @@
 // Package maintenance runs small periodic housekeeping jobs inside the API process.
 //
 // Why inside the process: the free tier has one web service and no paid cron/worker. The jobs
-// are cheap (a few small statements every 15 minutes) and all idempotent, so a missed or
+// are cheap (a few small statements once an hour) and all idempotent, so a missed or
 // repeated run never does harm. Running them in the server also means they run wherever the
 // server runs, locally included.
 //
@@ -17,8 +17,10 @@ import (
 	"time"
 )
 
-// DefaultInterval is how often the loop runs when nothing else is configured.
-const DefaultInterval = 15 * time.Minute
+// DefaultInterval is how often the loop runs when nothing else is configured. Hourly: every
+// run wakes the database (Neon's free plan counts compute-hours), and every task tolerates an
+// hour's delay (demo deals last 6+ hours; stale keys are also released before each checkout).
+const DefaultInterval = 60 * time.Minute
 
 // taskTimeout bounds one task, so a stuck query can't stall the loop forever.
 const taskTimeout = time.Minute

@@ -7,7 +7,9 @@ services:
     region: frankfurt # same region as the Neon database (aws-eu-central-1)
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/health
+    # /api/livez answers without touching the database. Render probes it every ~5 s; pointing
+    # that at /api/health (which queries Postgres) kept Neon awake 24/7 (free plan: 100 CU-h/month).
+    healthCheckPath: /api/livez
     envVars:
       - key: APP_ENV
         value: production
@@ -20,7 +22,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: BCRYPT_COST
-        value: "10" # ~0.55 s per hash at 0.1 CPU (measured); see README Authentication
+        value: "10" # ~0.55 s per hash at 0.1 CPU (measured); see docs/architecture.md "Authentication"
       - key: TRUSTED_PROXY_HOPS
         value: "4" # measured: requests via Vercel reach the app with 4 X-Forwarded-For entries (client first)
       - key: AUTH_RATE_LIMIT_PER_MIN

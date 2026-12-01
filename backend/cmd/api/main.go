@@ -83,7 +83,7 @@ func run(logger *slog.Logger) error {
 		logger.Info("fulfilled orders replayed to listeners", "newly_recorded", missing)
 	}
 
-	// Housekeeping every MAINTENANCE_INTERVAL_MIN (default 15): the same jobs as above plus
+	// Housekeeping every MAINTENANCE_INTERVAL_MIN (default 60): the same jobs as above plus
 	// renewing ended demo deals. Needed because with the keep-warm ping the server rarely
 	// restarts. Errors are logged; the loop never stops the server (internal/maintenance).
 	loop := &maintenance.Loop{

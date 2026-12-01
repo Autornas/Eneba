@@ -175,7 +175,7 @@ func markFailed(ctx context.Context, q pgx.Tx, orderID int64, reason string) err
 	return err
 }
 
-// Order loads one order of one user. Another user's order is "not found" (see README).
+// Order loads one order of one user. Another user's order is "not found" (see docs/architecture.md).
 func (s *Store) Order(ctx context.Context, userID, orderID int64) (Order, error) {
 	var o Order
 	err := s.db.QueryRow(ctx, `

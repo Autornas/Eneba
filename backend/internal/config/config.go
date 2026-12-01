@@ -16,12 +16,13 @@ type Config struct {
 	DBMaxConns  int32
 	SeedDemo    bool // load the demo catalog on startup (SEED_DEMO_DATA, default true)
 
-	// MAINTENANCE_INTERVAL_MIN: how often the housekeeping loop runs (default 15 minutes).
+	// MAINTENANCE_INTERVAL_MIN: how often the housekeeping loop runs (default 60 minutes: each
+	// run wakes the database, and Neon's free plan counts compute-hours; see docs/architecture.md).
 	MaintenanceInterval time.Duration
 
 	// Auth
 	CookieSecure     bool // COOKIE_SECURE: send the session cookie only over HTTPS (default true)
-	BcryptCost       int  // BCRYPT_COST: password hashing cost (default 10, see README)
+	BcryptCost       int  // BCRYPT_COST: password hashing cost (default 10, see docs/architecture.md)
 	TrustedProxyHops int  // TRUSTED_PROXY_HOPS: proxies in front of the API that append to X-Forwarded-For
 	AuthRatePerMin   int  // AUTH_RATE_LIMIT_PER_MIN: login/register attempts per IP per minute
 }
@@ -53,7 +54,7 @@ func Load() (Config, error) {
 	if cfg.AuthRatePerMin, err = envInt("AUTH_RATE_LIMIT_PER_MIN", 10, 1, 10000); err != nil {
 		return Config{}, err
 	}
-	minutes, err := envInt("MAINTENANCE_INTERVAL_MIN", 15, 1, 1440)
+	minutes, err := envInt("MAINTENANCE_INTERVAL_MIN", 60, 1, 1440)
 	if err != nil {
 		return Config{}, err
 	}
