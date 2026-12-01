@@ -1,0 +1,32 @@
+<!-- Source of frontend/public/og-image.jpg: open it via the Vite dev server (copy into frontend/public first), set the viewport to 1200x630 and take a screenshot. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<style>
+  @font-face { font-family: "Montserrat"; src: url("/fonts/montserrat-latin-var.woff2") format("woff2"); font-weight: 400 800; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: "Montserrat", sans-serif; color: #fff; background: linear-gradient(135deg, #5825cc 0%, #4618ac 45%, #1f0a4d 100%); position: relative; }
+  .rings { position: absolute; right: -180px; bottom: -220px; width: 760px; height: 760px; }
+  .wrap { position: absolute; left: 90px; top: 110px; width: 760px; }
+  .logo { font-size: 104px; font-weight: 800; letter-spacing: -3px; line-height: 1; }
+  .logo span { color: #63e3c2; }
+  .tag { margin-top: 34px; font-size: 44px; font-weight: 700; line-height: 1.2; }
+  .sub { margin-top: 28px; font-size: 26px; font-weight: 500; color: #dcd8e6; line-height: 1.4; }
+  .pill { display: inline-block; margin-top: 40px; padding: 12px 22px; border-radius: 6px; background: #fad318; color: #1f0a4d; font-size: 24px; font-weight: 800; }
+</style>
+</head>
+<body>
+  <svg class="rings" viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="30" fill="none" stroke="#63e3c2" stroke-opacity=".22" stroke-width="10"/>
+    <circle cx="100" cy="100" r="55" fill="none" stroke="#63e3c2" stroke-opacity=".18" stroke-width="10"/>
+    <circle cx="100" cy="100" r="80" fill="none" stroke="#63e3c2" stroke-opacity=".14" stroke-width="10"/>
+  </svg>
+  <div class="wrap">
+    <div class="logo">keymart<span>.</span></div>
+    <div class="tag">Game keys, gift cards<br />and subscriptions</div>
+    <div class="sub">Typo-tolerant search · seller offers · instant key delivery</div>
+    <div class="pill">Demo shop · test payments only</div>
+  </div>
+</body>
+</html>
