@@ -1,7 +1,8 @@
 ENEBA ASSIGNMENT - STACK RISKS & RECOMMENDATIONS
 ================================================
 Stack: React + TS + Vite + Tailwind (Vercel) | Go + chi REST (Render, Docker) | PostgreSQL + pg_trgm (Neon)
-Status legend: [ ] todo   [~] partly done   [x] done
+Status legend: [x] done   [-] decided not to do in this project (reason given)
+(Final state, step 12: every item is either done or explained. Nothing is left as plain "todo".)
 
 1. RENDER FREE TIER COLD STARTS
    Risk: Free web service sleeps after ~15 min idle; first request takes ~30-60 s.
@@ -47,9 +48,13 @@ Status legend: [ ] todo   [~] partly done   [x] done
        env vars and the git-ignored .env.local, never in the repo).
    [x] Small pgx pool (MaxConns in config).
    [x] Same region for Neon and Render: both Frankfurt (aws-eu-central-1); API->DB ~3 ms.
-   [ ] Re-check current free-tier limits before deploying.
-   [ ] Keep-warm hits /api/health, which queries the DB, so Neon rarely suspends.
-       Watch Neon compute-hour usage; if it gets close, ping a DB-free liveness endpoint instead.
+   [x] Re-checked the free-tier limits (step 12): Neon free = 100 CU-hours/month per project,
+       scale to zero after 5 idle minutes (fixed on Free); Render free = 750 instance-hours.
+   [x] Keep-warm hit /api/health (a DB query), and so did Render's own health check, every 5 s
+       (seen in Render's request log): Neon never suspended, ~730 h/month = over the limit.
+       Fixed: GET /api/livez (no DB) for Render's health check and the keep-warm cron, the
+       maintenance loop hourly, idle connections closed after 1 min. Estimate now ~15 CU-h/month
+       plus visitors. docs/architecture.md "Free tier budget".
    Note: Render's own free Postgres expires after 30 days -> another reason to keep Neon.
 
 5. RENDER: EPHEMERAL DISK, NO PRE-DEPLOY COMMAND ON FREE TIER
@@ -58,8 +63,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
        (ON CONFLICT DO NOTHING on natural keys), proven by an integration test.
    [x] Images: generated SVG covers served by the API (/api/covers/{slug}.svg); nothing stored
        on Render's disk, no third-party image host.
-   [ ] Seed runs on every start (6 statements in one transaction). If startup time on Render
-       becomes an issue, skip it when the catalog already has the expected row counts.
+   [-] Seed runs on every start (a few statements in one transaction). Kept: it's idempotent and
+       fast (the API is listening within a second of connecting), and it renews demo deals.
 
 6. "EACH HOMEPAGE BLOCK HAS ITS OWN BACKEND SERVICE OR DATABASE"
    Risk: Real separate services on the free tier = multiple cold starts, more infra to explain.
@@ -69,11 +74,11 @@ Status legend: [ ] todo   [~] partly done   [x] done
        No cross-module queries or foreign keys; TestBlocksOnlyQueryTheirOwnSchema enforces it.
        Product data via catalog.Service.Cards(slugs); sales via orders.FulfilmentListener.
    [x] GET /api/home returns the ordered block layout (id, type, title, endpoint, show_all) from
-       layout.blocks. Hide/reorder = UPDATE, no deploy (shown with screenshots in the README).
+       layout.blocks. Hide/reorder = UPDATE, no deploy (shown with screenshots in docs/architecture.md).
    [x] Frontend renders blocks generically (type -> component registry, unknown types skipped with
        a console warning); each block fetches its own endpoint with its own skeleton, error +
        retry, and error boundary. Nothing hardcoded in the frontend.
-   [x] Explain in README how it would split into services in production (own DB via pg_dump of
+   [x] Explain (docs/architecture.md) how it would split into services in production (own DB via pg_dump of
        the schema, own cmd/, contracts -> HTTP client / outbox + queue, layout = composition point).
    [x] Cache-Control: public, max-age=60 on all homepage endpoints (safe: same for every visitor,
        checkout re-checks price and stock). Next: s-maxage + stale-while-revalidate at the CDN.
@@ -82,8 +87,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
        bestsellers, renew ended demo deals (SEED_DEMO_DATA only). Needed because the keep-warm
        ping means Render rarely restarts: startup-only renewal let all deals end in ~6 days.
        Errors/panics logged, never fatal; stops cleanly on shutdown. TestMaintenanceRun.
-   [ ] Production: transactional outbox instead of the periodic replay for bestseller events.
-   [ ] With more than one instance: advisory lock (or one scheduled job) so the loop runs once.
+   [-] Transactional outbox instead of the periodic replay for bestseller events: only needed once
+       a block is its own service. In one process the idempotent replay repairs within an hour.
+   [-] Advisory lock so the loop runs once with several instances: there is one instance; every
+       task is idempotent, so duplicates would only repeat work.
 
 7. TYPO-TOLERANT SEARCH (pg_trgm)
    Risk: Trigrams are weak for very short queries and partial words.
@@ -96,15 +103,17 @@ Status legend: [ ] todo   [~] partly done   [x] done
        default 0.6 misses them). Set per transaction with set_config(..., true) -> safe with PgBouncer.
        Uses the <% operator so the GIN index applies (EXPLAIN shows products_name_trgm_idx).
    [x] Minimum 2 characters enforced by the API (400 otherwise).
-   [ ] Not caught: heavy typos ("eldin rng") and missing spaces ("callofduty"). Option later:
+   [-] Not caught: heavy typos ("eldin rng") and missing spaces ("callofduty"). Option later:
        unaccent, or a fallback query with a lower threshold when there are 0 results.
    [x] Header search submits on Enter to /store?q= (min 2 chars, results page shows "Results for").
    [x] Search suggestions: GET /api/search/suggest (top 6 + total via the store's own List, so the
        same ranking; q < 2 -> empty list; Cache-Control 30 s). Header combobox: 200 ms debounce
        (own hook), AbortSignal cancels the previous request, ARIA combobox + keyboard, loading /
        no results / error states, works on phones. Go + Vitest tests.
-   [ ] Suggestions: text completions ("elden ring steam") like the reference need a query log.
-   [ ] As the catalog grows, re-check EXPLAIN: with 88 rows Postgres prefers seq scans (correctly).
+   [-] Suggestions: text completions ("elden ring steam") like the reference need a query log;
+       out of scope (product suggestions are built).
+   [-] As the catalog grows, re-check EXPLAIN: with 88 rows Postgres prefers seq scans
+       (correctly); with seq scans disabled it uses the trigram index (shown in step 10).
 
 8. DIGITAL KEY DELIVERY CONCURRENCY
    Risk: Two simultaneous buyers receive the same key, or a double-click charges twice.
@@ -116,21 +125,24 @@ Status legend: [ ] todo   [~] partly done   [x] done
        back + 409 with what is left. Tested: 1 key, 10 concurrent buyers -> 1 order, 9 x 409.
    [x] Idempotency-Key on POST /api/checkout: UNIQUE (user_id, key) + request hash (different
        cart -> 422); client keeps one key per attempt in sessionStorage. Tested incl. parallel.
-   [x] Order state machine: pending -> paid -> fulfilled, or failed / expired (README).
+   [x] Order state machine: pending -> paid -> fulfilled, or failed / expired (docs/architecture.md).
    [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup,
        before each checkout and every 15 min by the maintenance loop (one CTE statement). Tested.
-   [ ] No refund path if a payment outlives its reservation (reported as 409 and logged).
+   [-] No refund path if a payment outlives its reservation (reported as 409 and logged): with a
+       simulated provider there is nothing to refund; a real provider would add one.
 
 9. PAYMENT
    Risk: Stripe test mode adds webhooks + signature verification + more time.
    [x] PaymentProvider interface with a simulated implementation. No card fields at all: two
-       labelled options "Test payment - succeeds / - declined" (public demo, README explains).
-   [ ] Optional later: Stripe test-mode implementation behind the same interface.
+       labelled options "Test payment - succeeds / - declined" (public demo, docs/architecture.md explains).
+   [-] Stripe test mode behind the same interface: optional; simulated payments meet the brief and
+       avoid any card form in a public demo.
 
 10. SCOPE vs 7-DAY DEADLINE
    "A few features done extensively beat many fitting minimal requirements."
-   [~] Depth first: search, store filters/sort/pagination (API + store UI done and tested),
-       checkout correctness, Eneba look (shell, card, store, product page, homepage blocks done).
+   [x] Depth first: search (typos, suggestions), store filters/sort/pagination, checkout
+       correctness (concurrency, idempotency, expiry), homepage blocks as modules, Eneba look,
+       polish (cold API, errors, mobile, a11y, headers). All parts of the brief are live.
 
 13. STORE PAGE STATE IN THE URL
    Risk: filters kept in React state drift from the URL (reload/back/share lose the view), and
@@ -141,9 +153,13 @@ Status legend: [ ] todo   [~] partly done   [x] done
        (found while testing: React Router navigations are transitions, closures went stale).
    [x] keepPreviousData: old results stay (dimmed) while the next page loads; no skeleton flash.
    [x] Unit tests (Vitest, approved dev dependency) for parsing/serialising and euro -> cents.
-   [ ] No component/E2E tests yet (would need jsdom/Testing Library or Playwright: ask first).
-   [ ] Facet counts don't react to other selected filters (decided: static, see README).
-   [ ] Every filter click adds a history entry; fine for a store, but Back steps through each tick.
+   [-] No component/E2E tests (would need jsdom/Testing Library or Playwright, i.e. new
+       dependencies). Instead: logic in pure functions with Vitest, API integration tests in Go,
+       and every flow checked in a real browser, locally and live, at each step (DEV_LOG).
+   [-] Facet counts don't react to other selected filters (decided: static, see
+       docs/architecture.md).
+   [-] Every filter click adds a history entry: accepted; Back stepping through filters is how
+       most stores behave, and it keeps every view shareable.
 
 12. LOOK & FEEL vs IMPERSONATION / COPYRIGHT
    Risk: Copying Eneba's logo, game box art or store/payment logos into a public site.
@@ -157,7 +173,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
        max-age=600: browsers revalidate with cheap 304s and pick up changes within 10 minutes.
    [x] Long titles overflowing covers: width-based wrapping, font 26->18px, hard-split of very
        long words, textLength squeeze as a safety net; Go tests check every line fits.
-   [ ] Skip: admin panel, uploads, real payments, seller dashboards.
+   [-] Skipped on purpose: admin panel, uploads, real payments, seller dashboards (depth over
+       breadth; the brief doesn't ask for them).
 
 11. DELIVERABLES (NO EVALUATION WITHOUT THEM)
    [x] GitHub link: https://github.com/Autornas/Eneba (public).
@@ -181,10 +198,11 @@ NICE-TO-HAVE TOOLING
    [x] Vanished / sold-out cart lines stay visible as "Not available any more" (bug found in
        testing: they used to be deleted silently).
    [x] Editions linked via products.edition_group (migration 00003, seed backfill, tested).
-   [ ] Cart is client-only: no merge with a server cart after sign-in yet (auth step).
+   [-] Cart is client-only (localStorage), no server cart merge on sign-in: the server re-checks
+       price and stock at checkout, so a stale cart can't cause a wrong purchase.
    [x] Checkout button is real (step 8).
    [x] Every page sets document.title ("Cart | keymart.", "Order #5 | keymart.", …), step 11.
-   [ ] No component/E2E tests for the product page (only unit + API tests).
+   [-] No component/E2E tests for the product page: same reason as in 13; checked in the browser.
 
 15. AUTHENTICATION
    Risk: stolen sessions, weak password storage, CSRF, credential stuffing, user enumeration,
@@ -195,13 +213,14 @@ NICE-TO-HAVE TOOLING
    [x] Per-IP rate limit on login/register (in-memory, 10/min), spoof-resistant X-Forwarded-For read.
    [x] next= sanitised to same-site relative paths (21 Vitest cases).
    [x] No passwords, tokens or cookies in logs (request log = method/path/status/timing).
-   [ ] Rate limit is per process and resets on restart; no account lockout/CAPTCHA.
-   [ ] Direct calls to eneba-api-g3pm.onrender.com bypass Vercel, and a forged X-Forwarded-For
+   [-] Rate limit is per process and resets on restart; no account lockout/CAPTCHA: one instance,
+       demo data only. Next: a shared limiter.
+   [-] Direct calls to eneba-api-g3pm.onrender.com bypass Vercel, and a forged X-Forwarded-For
        entry is passed through there -> can pick its own bucket. Fix: accept only traffic via
        Vercel (e.g. a shared secret header added at the edge).
-   [ ] No email verification or password reset (out of scope for the demo).
-   [ ] Duplicate-email 409 reveals that an account exists (accepted sign-up UX trade-off).
-   [ ] No "sign out everywhere" / session list UI (easy: DELETE FROM sessions WHERE user_id = $1).
+   [-] No email verification or password reset (out of scope for the demo; no email sending).
+   [-] Duplicate-email 409 reveals that an account exists (accepted sign-up UX trade-off).
+   [-] No "sign out everywhere" / session list UI (easy: DELETE FROM sessions WHERE user_id = $1).
 
 16. POLISH: ERRORS, MOBILE, ACCESSIBILITY, HEADERS (step 11)
    [x] One 404 page for unknown routes, unknown product slugs and orders that don't exist or
@@ -216,8 +235,8 @@ NICE-TO-HAVE TOOLING
        on every first visit). robots.txt added (the SPA rewrite served index.html for it).
    [x] Security headers in vercel.json: nosniff, strict-origin-when-cross-origin, X-Frame-Options
        DENY + CSP frame-ancestors 'none' (enforced), Permissions-Policy.
-   [~] Full Content-Security-Policy shipped as Report-Only: zero violations on every page of the
-       production build locally. Next: watch the live console, then enforce; add a report-to
-       endpoint if reports should be collected.
-   [ ] Live end-to-end check after merge (register -> typo search -> product -> cart ->
-       declined -> success -> key in My orders -> logout). Done locally on the new code.
+   [-] Full Content-Security-Policy shipped as Report-Only, not enforced yet: zero violations
+       locally and live (step 11 live check). Enforcing is a one-line change once it has run
+       clean for a while; add a report-to endpoint if reports should be collected.
+   [x] Live end-to-end check after merge: register -> typo search -> product -> cart -> declined
+       -> success -> key in My orders -> logout, on eneba-tau.vercel.app (DEV_LOG).
