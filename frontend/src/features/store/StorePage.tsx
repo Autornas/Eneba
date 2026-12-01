@@ -11,6 +11,7 @@ import { FilterSidebar } from "./components/FilterSidebar";
 import { MobileFilters } from "./components/MobileFilters";
 import { Pagination } from "./components/Pagination";
 import { SortSelect } from "./components/SortSelect";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import {
   activeFilterCount,
   changeFilters,
@@ -53,6 +54,7 @@ export function StorePage() {
 
   // The URL is the single source of truth: everything below is derived from it.
   const state = useMemo(() => parseStoreParams(params, known), [params, known]);
+  useDocumentTitle(state.q ? `Results for “${state.q}”` : "Store");
   const apiQuery = toProductQuery(state);
 
   const productsQ = useQuery({

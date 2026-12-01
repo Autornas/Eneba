@@ -9,6 +9,7 @@ import { formatCents } from "../../lib/money";
 import { CheckoutSteps } from "../checkout/CheckoutSteps";
 import { NotFoundPage } from "../system/NotFoundPage";
 import { STATUS_LABEL, STATUS_TONE, formatOrderDate } from "./orderFormat";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /** /orders/:id — one order with its items and, once fulfilled, the bought keys with Copy buttons. */
 export function OrderPage() {
@@ -25,7 +26,11 @@ export function OrderPage() {
     refetchInterval: (query) => (query.state.data && ["pending", "paid"].includes(query.state.data.status) ? 1500 : false),
   });
 
-  if (!valid || (q.error instanceof ApiError && q.error.status === 404)) {
+  const notFound = !valid || (q.error instanceof ApiError && q.error.status === 404);
+  // Not on a 404: NotFoundPage sets its own title, and a parent's effect would run after it.
+  useDocumentTitle(notFound ? undefined : `Order #${orderId}`);
+
+  if (notFound) {
     // Someone else's order is "not found" too: the API doesn't reveal that it exists.
     return (
       <NotFoundPage

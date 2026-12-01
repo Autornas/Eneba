@@ -22,10 +22,12 @@ export function ProductPage() {
     queryFn: () => getProduct(slug), // a 404 is not retried (default rule: transient errors only)
   });
 
-  useDocumentTitle(product?.name ?? (error ? "Product" : undefined));
+  // On a 404, ProductNotFound sets the title (a parent's effect would run after the child's).
+  const notFound = error instanceof ApiError && error.status === 404;
+  useDocumentTitle(product?.name ?? (error && !notFound ? "Couldn't load product" : undefined));
 
   if (isPending) return <ProductSkeleton />;
-  if (error instanceof ApiError && error.status === 404) return <ProductNotFound slug={slug} />;
+  if (notFound) return <ProductNotFound slug={slug} />;
   if (error) {
     return (
       <div role="alert" className="mx-auto max-w-shell px-4 py-16 text-center">

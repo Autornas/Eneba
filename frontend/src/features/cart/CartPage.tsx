@@ -4,6 +4,7 @@ import { ButtonLink } from "../../components/ui/Button";
 import { formatCents } from "../../lib/money";
 import { MAX_QUANTITY_PER_OFFER, type CartItem } from "./cartReducer";
 import { useCartLines } from "./useCartLines";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /**
  * Step 1 of checkout. Shows the localStorage cart with CURRENT prices and stock from the API;
@@ -11,6 +12,7 @@ import { useCartLines } from "./useCartLines";
  * removed. Signed-out buyers who press Checkout go through /login and come back to /checkout.
  */
 export function CartPage() {
+  useDocumentTitle("Cart");
   const { lines, loading, subtotal, keyCount, hasUnavailable, dispatch } = useCartLines();
 
   return (

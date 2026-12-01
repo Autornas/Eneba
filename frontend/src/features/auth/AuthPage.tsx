@@ -5,6 +5,7 @@ import { cx } from "../../lib/cx";
 import { safeNext } from "../../lib/safeNext";
 import { useAuth } from "./useAuth";
 import { emailError, passwordError } from "./validation";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 type Mode = "login" | "register";
 
@@ -44,6 +45,7 @@ const copy: Record<Mode, { title: string; greeting: ReactNode; submit: string; s
  * panel-coloured card on the right. After success we go to `next` (sanitised, see safeNext).
  */
 export function AuthPage({ mode }: { mode: Mode }) {
+  useDocumentTitle(mode === "login" ? "Sign in" : "Create account");
   const c = copy[mode];
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));

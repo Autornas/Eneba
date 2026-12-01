@@ -7,6 +7,7 @@ import { BlockError } from "./BlockFrame";
 import { blockRegistry } from "./blockRegistry";
 import { ProductRowSkeleton } from "./blocks/ProductRowBlocks";
 import { resolveBlocks } from "./registry";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /**
  * The homepage renders whatever GET /api/home lists, in that order. It knows no block by name:
@@ -14,6 +15,7 @@ import { resolveBlocks } from "./registry";
  * endpoint. Hiding or reordering a block is a database change, not a deploy.
  */
 export function HomePage() {
+  useDocumentTitle(undefined, { root: true });
   const layout = useQuery({ queryKey: ["home-layout"], queryFn: getHomeLayout });
   const blocks = useMemo(() => (layout.data ? resolveBlocks(layout.data, blockRegistry) : []), [layout.data]);
 

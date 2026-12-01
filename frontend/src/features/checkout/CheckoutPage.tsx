@@ -9,6 +9,7 @@ import { loginHref } from "../../lib/safeNext";
 import { useCartLines } from "../cart/useCartLines";
 import { attemptFingerprint, attemptKey, finishAttempt, sessionStore } from "./idempotency";
 import { cartActionsForShortages, shortageText } from "./shortages";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 // Deliberately NO card fields: this is a public demo, and it must never look like it collects
 // real card data (README "Checkout" explains). The buyer picks the simulated outcome instead.
@@ -21,6 +22,7 @@ type Notice = { tone: "error" | "info"; lines: string[] };
 
 /** Step 2 of checkout: summary on the right, simulated payment options, "Pay €X". */
 export function CheckoutPage() {
+  useDocumentTitle("Checkout");
   const { lines, loading, subtotal, keyCount, hasUnavailable, dispatch } = useCartLines();
   const [payment, setPayment] = useState<PaymentChoice>("success");
   const [notice, setNotice] = useState<Notice | null>(null);
