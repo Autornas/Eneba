@@ -96,8 +96,12 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Minimum 2 characters enforced by the API (400 otherwise).
    [ ] Not caught: heavy typos ("eldin rng") and missing spaces ("callofduty"). Option later:
        unaccent, or a fallback query with a lower threshold when there are 0 results.
-   [~] Header search submits on Enter to /store?q= (min 2 chars, results page shows "Results for").
-       Not done: live search-as-you-type suggestions (debounced dropdown).
+   [x] Header search submits on Enter to /store?q= (min 2 chars, results page shows "Results for").
+   [x] Search suggestions: GET /api/search/suggest (top 6 + total via the store's own List, so the
+       same ranking; q < 2 -> empty list; Cache-Control 30 s). Header combobox: 200 ms debounce
+       (own hook), AbortSignal cancels the previous request, ARIA combobox + keyboard, loading /
+       no results / error states, works on phones. Go + Vitest tests.
+   [ ] Suggestions: text completions ("elden ring steam") like the reference need a query log.
    [ ] As the catalog grows, re-check EXPLAIN: with 88 rows Postgres prefers seq scans (correctly).
 
 8. DIGITAL KEY DELIVERY CONCURRENCY

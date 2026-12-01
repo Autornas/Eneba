@@ -300,3 +300,36 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Follow-ups**
 - Transactional outbox instead of the replay for production scale.
+
+## 2026-12-01 — Step 10: search suggestions in the header
+
+**Done**
+- Handed the step 9 live check (Render deploy, live homepage, logs, DEV_LOG PR) to its own session, so this step could start.
+- `GET /api/search/suggest?q=`: at most 6 `{slug, name, image_url, platform, lowest_price_cents}` plus `total`. It calls the catalog's own `List` (q, page_size 6, relevance sort), so there is no second search. Trimmed and collapsed like the store; q under 2 characters → empty list (200); over 100 → 400. `Cache-Control: public, max-age=30`. About 13 ms locally; `EXPLAIN` shows the trigram GIN index serves the `ILIKE OR <%` filter.
+- Header `SearchBox`, a WAI-ARIA combobox:
+  - 200 ms debounce (own `useDebouncedValue`);
+  - TanStack Query `AbortSignal` passed to `fetch`;
+  - rows with cover, bold matched part, platform and price; a "See all results" row;
+  - ↑/↓ with wrap, Enter, Escape, Tab, and a click on the dimmed page closes;
+  - `aria-activedescendant` and a polite status line;
+  - loading / no results / error states; full width on phones.
+- Tests: a Go subtest (typo finds Elden Ring, max 6 and the same as the store's first 6, short q empty, long q 400, cache header). 15 Vitest tests: the debouncer with fake timers, `highlightParts`, the keyboard reducer and the Enter target. 165 total.
+- Checked in the browser at 1440 px and 375 px:
+  - typo results;
+  - keyboard highlight and Enter → product, Enter with no highlight → `/store?q=`;
+  - Escape keeps the text; click to reopen; Tab closes;
+  - a click on the dimmed page over a product card closes without navigating;
+  - tap on a phone opens the product;
+  - error state with a stubbed 503;
+  - cancellation: a request delayed by 1.5 s was aborted when the text changed, and only the newer list was shown.
+- Reference captured from eneba.com's own search box (`docs/design/reference-search-dropdown.jpg`), read-only; the cookie banner was left untouched. Screenshots are in `docs/design/implementation/search-*`.
+
+**Key decisions**
+- Reuse `List` instead of a dedicated query: one ranking to maintain, and the dropdown can't disagree with the results page.
+- No DOM test library (it would be a new dependency). The debounce timing, highlight and keyboard logic live in pure functions that Vitest tests; the hook and component are thin wiring, checked in the browser.
+- Options are `li role="option"` with click handlers, not links: in the combobox pattern focus stays in the field, and interactive elements inside options confuse screen readers.
+- The backdrop closes on click, not mousedown, so a click can't fall through to the page.
+
+**Follow-ups**
+- Text completions above the products (needs a query log).
+- The struck retail price in rows, if wanted (adds `retail_price_cents` to the payload).

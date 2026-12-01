@@ -231,6 +231,7 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 |---|---|---|
 | `GET /api/products` | Store listing: filters, search, sort, pagination | `/api/products?platform=steam,xbox&region=global&kind=game&max_price=2000&sort=discount` |
 | `GET /api/products?q=…` | Search (typo-tolerant) | `/api/products?q=eldn%20ring` → Elden Ring editions first |
+| `GET /api/search/suggest?q=…` | Header suggestions: top 6 by the store's ranking + total (q < 2 chars → empty list) | `/api/search/suggest?q=eldn%20ring` |
 | `GET /api/products/{slug}` | Product page: details, all offers (with stock) and all `editions` | `/api/products/minecraft-ps5-psn-key-europe` |
 | `GET /api/filters` | Filter panel: facet counts + price range | `/api/filters` |
 | `GET /api/covers/{slug}.svg` | Generated cover image | `/api/covers/elden-ring-pc-steam-key-global.svg` |
@@ -291,6 +292,91 @@ Each item has `slug`, `name`, `image_url`, `platform`, `region`, `kind`, `releas
 - **User input is literal.** `%`, `_` and `\` are escaped before building LIKE patterns, and every
   value is a bound `$n` parameter. `q=%%` matches nothing instead of everything (tested).
 - Minimum 2 characters: shorter queries produce almost no trigrams and would match noise.
+
+#### Search suggestions (header autocomplete)
+
+| Reference (eneba.com) | Ours |
+|---|---|
+| ![Eneba search dropdown](docs/design/reference-search-dropdown.jpg) | ![Our search dropdown](docs/design/implementation/search-1-desktop-dropdown.jpg) |
+
+More screenshots:
+- [keyboard highlight](docs/design/implementation/search-2-keyboard-highlight.jpg);
+- [no results](docs/design/implementation/search-3-no-results.jpg);
+- [phone](docs/design/implementation/search-4-mobile.jpg);
+- [error](docs/design/implementation/search-5-error.png).
+
+**API.** `GET /api/search/suggest?q=…` returns
+`{"query", "items": [{slug, name, image_url, platform, lowest_price_cents}], "total"}`, with at most
+6 items. ([`catalog/suggest.go`](backend/internal/catalog/suggest.go))
+- **Not a second search.** It calls the store's own `List` with `q`, `page_size=6` and the default
+  relevance sort. So the dropdown and `/store?q=` always agree on what matches and in which order:
+  in stock first, then prefix > contains > fuzzy (tested: the 6 items equal the store's first 6).
+- **Input rules.** The text is trimmed and its spaces collapsed, exactly as the store does.
+  - Under 2 characters gives `{"items": [], "total": 0}` with status 200, not a 400: the dropdown
+    asks while the user is still typing, and one letter is a normal state.
+  - Over 100 characters gives 400, like the store.
+- **`Cache-Control: public, max-age=30`.** The answer is the same for every visitor. Typing
+  "eld" → "eldn" → backspace → "eld" costs one request. The price shown is at most 30 s old, and
+  checkout re-checks it anyway. Errors are not cached.
+
+**Why it stays fast.**
+- The search filter `name ILIKE '%q%' OR q <% name` is served by the trigram GIN index
+  `products_name_trgm_idx`. `EXPLAIN` shows a `BitmapOr` of two index scans on it (when the table
+  is big enough for the planner to prefer the index; with 88 rows a sequential scan is cheaper).
+- So only matching products get the per-product stock/price lookup (`offers` by
+  `(product_id, price_cents)`, `keys` by `(offer_id, status)`). The rows are then ranked, and
+  `LIMIT 6` returns just the top.
+- The one cost that grows with matches is `total` (`count(*) OVER ()` over all matches). It
+  stays small because a 2+ character query with a 0.5 similarity threshold matches a narrow set.
+- Locally the endpoint answers in about 13 ms (`eldn ring`).
+- At a much larger catalog the next steps would be:
+  - cap the count ("100+ results");
+  - give suggestions an in-stock pre-filter;
+  - keep a denormalised `lowest_price_cents` on `products`, so ranking needs no per-row lookup.
+
+**Frontend** ([`features/search`](frontend/src/features/search/)):
+- **Debounce.** `useDebouncedValue` (200 ms, our own hook) turns "e-l-d-e-n" into one request.
+  Its timing logic is `createDebouncer`, which is plain TypeScript so Vitest can drive it with
+  fake timers.
+- **Cancellation.** The query function passes TanStack Query's `AbortSignal` to `fetch`. When the
+  text changes, the old query loses its observer and is aborted. Results are cached per query
+  text, so a slow old answer can never replace a newer list.
+  - Checked in the browser: I delayed the `q=holl` request by 1.5 s and kept typing to
+    "hollow knight". The log showed `start holl → aborted holl → start hollow knight → answered`,
+    and only "Hollow Knight" rows were shown. Thirteen keystrokes made two requests.
+- **Dropdown.** Each row shows:
+  - the cover;
+  - the name, with the matched part bold (`highlightParts`): the whole query, plus each 2+
+    letter word, so the typo `eldn ring` bolds "Ring", which is literally there);
+  - the platform and the price (or "Out of stock").
+  The last row is "See all results for “…” (N)" → `/store?q=`. The page behind is dimmed, as on
+  the reference.
+- **Keyboard and ARIA** (the WAI-ARIA combobox pattern): the input has `role="combobox"`,
+  `aria-expanded`, `aria-controls` and `aria-autocomplete="list"`. The list is
+  `role="listbox"` with `role="option"` rows. Focus never leaves the field; the highlighted row is
+  `aria-activedescendant`. ([`comboboxState.ts`](frontend/src/features/search/comboboxState.ts))
+  - ↓ / ↑ move and wrap; ↓ on a closed list opens it.
+  - Enter opens the highlighted product; with nothing highlighted, or on "See all", it searches
+    the store.
+  - Escape closes the list (without clearing the text, which `type="search"` would do).
+  - Tab, or a click on the dimmed page, closes it. The page closes on its own *click*, not on
+    mousedown, so the click can't fall through to a product card underneath.
+  - A polite `role="status"` line announces "6 results, 6 shown…" when results arrive, not on
+    every keystroke.
+  - The keys are a pure reducer, so they're unit-tested.
+- **States.**
+  - "Searching…" before the first answer;
+  - the previous list dimmed, with a spinner, while the next one loads;
+  - "No results for “…” – try another spelling";
+  - "Couldn't load suggestions. Press Enter to search the store."
+- **Phones.** The list spans the search row's full width and scrolls within `70vh`. Tapping a row
+  opens the product and closes the keyboard (`blur`).
+
+Not built (seen on the reference):
+- **Text completions above the products** ("elden ring steam", …). They need a query log or a
+  terms table, which we don't have.
+- **The struck retail price per row.** The suggest payload is kept to the fields the dropdown
+  needs; the product page shows the discount.
 
 ### Filtering, sorting, pagination
 - **Out-of-stock products are listed last, not hidden.** A buyer searching for a specific game should
@@ -382,6 +468,9 @@ avoids a request and a history entry on every keystroke.
 - Checkout integration tests (Go, real Postgres): 10 concurrent buyers for 1 key, idempotent
   replays and double clicks, declined payments, expired reservations, prices from the database,
   and order privacy. See *Checkout → Tests*. Vitest covers the Idempotency-Key handling.
+- Search suggestions (Go): a typo finds Elden Ring; at most 6 items, the same as the store's first 6;
+  under 2 characters → empty list; over 100 → 400; the cache header. Vitest: the debouncer with fake
+  timers, the bold-match helper, the combobox keyboard reducer and the Enter target.
 - Homepage integration tests (Go, through the production router): layout order and DB toggles,
   each block's data, bestsellers moving after a real purchase, and a check that no block queries
   another module's tables. Vitest covers the block registry. See *Homepage blocks → Tests*.
