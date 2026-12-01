@@ -2,8 +2,9 @@
 //
 // It owns the bestsellers schema and keeps its own sales totals. It never queries the orders
 // tables: the orders module calls OrderFulfilled (it implements orders.FulfilmentListener)
-// after each fulfilled order, and replays recent orders on startup. Recording is idempotent
-// per order id, so a repeated or replayed notification never counts a sale twice.
+// after each fulfilled order, and replays recent orders on startup and every few minutes.
+// Recording is idempotent per order id, so a repeated or replayed notification never counts a
+// sale twice.
 // README "Bestsellers: where the sales numbers come from" explains the trade-off.
 package bestsellers
 
@@ -117,15 +118,15 @@ func (s *Service) Bestsellers(ctx context.Context) (Response, error) {
 	return res, nil
 }
 
-// OrderFulfilled implements orders.FulfilmentListener.
-func (s *Service) OrderFulfilled(ctx context.Context, o orders.FulfilledOrder) error {
+// OrderFulfilled implements orders.FulfilmentListener. applied is false for an order that was
+// already counted.
+func (s *Service) OrderFulfilled(ctx context.Context, o orders.FulfilledOrder) (applied bool, err error) {
 	slugs := make([]string, len(o.Lines))
 	units := make([]int32, len(o.Lines))
 	for i, l := range o.Lines {
 		slugs[i], units[i] = l.ProductSlug, int32(l.Quantity)
 	}
-	_, err := s.store.Record(ctx, o.ID, slugs, units)
-	return err
+	return s.store.Record(ctx, o.ID, slugs, units)
 }
 
 type Handler struct{ svc *Service }

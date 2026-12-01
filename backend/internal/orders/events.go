@@ -24,10 +24,11 @@ type FulfilledOrder struct {
 // FulfilmentListener is told about every fulfilled order. Other modules (the bestsellers
 // block) implement it instead of querying the orders tables.
 //
-// Delivery is at least once: the same order can arrive more than once (after a restart, see
-// ReplayFulfilled), so implementations must be idempotent per order ID.
+// Delivery is at least once: the same order can arrive more than once (the periodic and the
+// startup replay, see ReplayFulfilled), so implementations must be idempotent per order ID.
+// applied reports whether this delivery changed anything (false for an order already seen).
 type FulfilmentListener interface {
-	OrderFulfilled(ctx context.Context, o FulfilledOrder) error
+	OrderFulfilled(ctx context.Context, o FulfilledOrder) (applied bool, err error)
 }
 
 // ReplayWindow is how far back ReplayFulfilled looks on startup.
@@ -36,7 +37,8 @@ const ReplayWindow = 30 * 24 * time.Hour
 // notify tells the listeners about a fulfilled order. It runs AFTER the order's transaction
 // has committed, and a listener error is only logged: the buyer has paid and has the keys;
 // a bestseller counter being late must never turn that into a failed checkout. A notification
-// lost here (crash, database hiccup) is recovered by the replay on the next start.
+// lost here (database hiccup, crash) is recovered by ReplayFulfilled, which the maintenance
+// loop runs every few minutes and main runs at startup.
 func (s *Service) notify(ctx context.Context, o Order) {
 	if len(s.listeners) == 0 || o.Status != StatusFulfilled || o.FulfilledAt == nil {
 		return
@@ -46,16 +48,16 @@ func (s *Service) notify(ctx context.Context, o Order) {
 		ev.Lines[i] = SoldLine{ProductSlug: it.ProductSlug, Quantity: it.Quantity}
 	}
 	for _, l := range s.listeners {
-		if err := l.OrderFulfilled(ctx, ev); err != nil {
+		if _, err := l.OrderFulfilled(ctx, ev); err != nil {
 			slog.Error("fulfilment listener failed", "order_id", o.ID, "err", err)
 		}
 	}
 }
 
-// ReplayFulfilled sends every order fulfilled since `since` to the listeners again. Run on
-// startup, it repairs notifications lost by a crash between commit and notify, and it
-// backfills a listener that was added after orders already existed. Listeners ignore orders
-// they have already seen. Returns the number of orders replayed.
+// ReplayFulfilled sends every order fulfilled since `since` to the listeners again. It repairs
+// notifications lost between commit and notify, and backfills a listener that was added after
+// orders already existed. Listeners ignore orders they have already seen.
+// It returns how many deliveries actually changed something (0 when nothing was missing).
 func (s *Service) ReplayFulfilled(ctx context.Context, since time.Time) (int, error) {
 	if len(s.listeners) == 0 {
 		return 0, nil
@@ -64,14 +66,19 @@ func (s *Service) ReplayFulfilled(ctx context.Context, since time.Time) (int, er
 	if err != nil {
 		return 0, err
 	}
+	applied := 0
 	for _, ev := range events {
 		for _, l := range s.listeners {
-			if err := l.OrderFulfilled(ctx, ev); err != nil {
-				return 0, fmt.Errorf("replay order %d: %w", ev.ID, err)
+			ok, err := l.OrderFulfilled(ctx, ev)
+			if err != nil {
+				return applied, fmt.Errorf("replay order %d: %w", ev.ID, err)
+			}
+			if ok {
+				applied++
 			}
 		}
 	}
-	return len(events), nil
+	return applied, nil
 }
 
 // FulfilledSince loads the fulfilled orders (oldest first) with their sold lines.
