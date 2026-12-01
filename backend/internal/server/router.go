@@ -74,7 +74,7 @@ func NewRouter(d Deps) http.Handler {
 		r.Use(auth.LoadUser(authSvc)) // puts the signed-in user (if any) in the request context
 
 		r.Get("/health", healthH.Get) // with a database round-trip (status page)
-		r.Get("/livez", healthH.Live)  // without: Render health check + keep-warm, so Neon can sleep
+		r.Get("/livez", healthH.Live) // without: Render health check + keep-warm, so Neon can sleep
 		r.Get("/covers/{slug}.svg", coverH.Get)
 		catalogH.Register(r)
 		authH.Register(r)
