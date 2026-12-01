@@ -3,11 +3,12 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **homepage blocks**. Catalog schema, demo seed (88 products), the catalog API, the
-> Eneba-style shell, the store, the product page with offers and editions, a client cart, register /
-> sign in / sign out with server-side sessions, checkout (safe key reservation, simulated payment,
-> key delivery, order history) and a homepage built from independent blocks (each with its own
-> module, endpoint and tables; layout from the database) are in place.
+> Status: **polish**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
+> shell, the store, the product page with offers and editions, a client cart, register / sign in /
+> sign out with server-side sessions, checkout (safe key reservation, simulated payment, key
+> delivery, order history), a homepage built from independent blocks, search suggestions, and a
+> polish pass (cold-API handling, error pages, mobile and accessibility, security headers) are in
+> place.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -239,7 +240,7 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 | `POST /api/auth/register` | Create an account and sign in (sets the session cookie) | `{"email":"…","password":"…"}` → 201, 400, 409 |
 | `POST /api/auth/login` | Sign in | → 200, or 401 `invalid email or password`, 429 when rate-limited |
 | `POST /api/auth/logout` | Sign out (deletes the session, clears the cookie) | → 204 |
-| `GET /api/auth/me` | The signed-in user | → 200 `{"user":{…}}` or 401 |
+| `GET /api/auth/me` | Who is signed in | → 200 `{"user":{…}}`, or 200 `{"user":null}` when signed out |
 | `POST /api/checkout` | Buy the cart (sign-in + `Idempotency-Key` header) | `{"items":[{"offer_id":54,"quantity":1}],"payment":"success"}` → 201, 402, 409, 422 |
 | `GET /api/orders` | My orders, newest first | → 200 `{"orders":[…]}` |
 | `GET /api/orders/{id}` | One of my orders with its items and keys | → 200, or 404 (also for someone else's order) |
@@ -519,8 +520,8 @@ session table again.
 4. **Every request.**
    - Middleware `LoadUser` reads the cookie, hashes it and looks up a non-expired session. If one
      exists, it puts the user in the request context.
-   - `RequireAuth` (used by `/api/auth/me` now, and by orders and checkout later) answers 401 when
-     there's no user.
+   - `RequireAuth` (orders and checkout) answers 401 when there's no user. `/api/auth/me` is not
+     behind it: "signed out" is a normal answer there (200 `{"user": null}`), not an error.
 5. **Logout** (`POST /api/auth/logout`): deletes the session row and expires the cookie. A copied
    cookie stops working at that moment.
 6. **Frontend.**
@@ -1181,11 +1182,11 @@ estimated from the screenshots, some of which were taken at about 75 % browser z
 | `footer` | `#150733` | footer | measured |
 | `accent` | `#63e3c2` | teal card border on hover, badges, focus ring | measured |
 | `accent-text` | `#23c299` | worldwide region (GLOBAL) | measured |
-| `region-local` | `#e76a8c` | region-locked product (EUROPE, …) | measured |
+| `region-local` | `#f59bb3` | region-locked product (EUROPE, …) | measured `#e76a8c`, lightened for WCAG AA (step 11) |
 | `lime` | `#84e916` | discount "-X%" | measured |
 | `buy` | `#fad318` | yellow buy button, active nav text | measured |
 | `cta` | `#cf2254` | red promo pill ("Top deals") | **approximated** (the pill has a gradient and glow) |
-| `ink` / `ink-soft` / `ink-muted` / `ink-placeholder` | `#fff` / `#dcd8e6` / `#b3aac9` / `#aa95d9` | text levels | measured |
+| `ink` / `ink-soft` / `ink-muted` / `ink-placeholder` | `#fff` / `#dcd8e6` / `#b3aac9` / `#b9a8e2` | text levels | measured; placeholder lightened for AA (step 11) |
 | `--font-sans` | Montserrat 400–800 | all text | **substitute**: Eneba's own font isn't free; Montserrat is the closest free bold geometric sans |
 | `text-micro` / `meta` / `card-title` / `nav` / `price` / `section` | 10 / 11 / 13 / 14 / 22 / 24 px | strip / region & "From" / title / nav / price / headings | **approximated** |
 | `radius-card` / `control` / `cta` | 0 / 2 / 4 px | cards / inputs & outlined buttons / pills & badges | **approximated** (Eneba is nearly square) |
@@ -1215,6 +1216,203 @@ The footer says the site is an independent demo, not affiliated with Eneba.
   - There's a skip link.
   - Cover images have empty `alt`, because the title right below already names the product.
   - Skeletons and hover zoom are turned off under `prefers-reduced-motion`.
+
+### Polish: cold API, errors, mobile, accessibility, headers
+
+The goal of step 11: a reviewer opening the site cold should never see a blank screen, a frozen
+skeleton or a page that is hard to use on a phone.
+
+| Before | After |
+|---|---|
+| ![404 and footer before](docs/design/implementation/polish-before-1-desktop-404-footer.jpg) | ![404 and footer after](docs/design/implementation/polish-after-2-desktop-404.jpg) |
+| ![Phone footer before](docs/design/implementation/polish-before-2-mobile-footer.jpg) | ![Phone footer after](docs/design/implementation/polish-after-3-mobile-footer.jpg) |
+
+More "after" screenshots:
+- [the cold-API notice](docs/design/implementation/polish-after-wake-notice.jpg);
+- [the route error page](docs/design/implementation/polish-after-error-page.jpg);
+- [the home page footer](docs/design/implementation/polish-after-1-desktop-footer.jpg);
+- [the product page on a phone](docs/design/implementation/polish-after-4-mobile-product.jpg).
+
+#### Slow or sleeping API
+
+Render's free tier sleeps after about 15 minutes idle. The first request then waits while the
+instance boots, sometimes ending in a 502/504 from the proxy.
+
+- **"Waking up the server…"** ([`WakeNotice`](frontend/src/components/layout/WakeNotice.tsx)) is a
+  small toast at the bottom of every layout.
+  - It appears when any API request has been pending for 3 s, or just failed with a network
+    error or 502/503/504.
+  - It disappears with the next successful response.
+  - A transient failure keeps it on, because between two retries nothing is in flight and the
+    notice shouldn't flicker off.
+  - The API client reports every request to a tracker
+    ([`api/wake.ts`](frontend/src/api/wake.ts)). The logic is a plain class, so it's tested with
+    explicit timestamps.
+- **Retry rules** ([`api/resilience.ts`](frontend/src/api/resilience.ts)), set once as TanStack
+  Query's default:
+  - Only GETs are retried (every GET goes through `useQuery`), and only on a network error or
+    502/503/504. That means "the server isn't there right now".
+  - Never a 4xx (the request itself is wrong), never a 500 (a bug, not a nap), never an abort.
+  - Up to 3 retries, after 1 s, 2 s and 4 s.
+  - **Never POSTs.**
+    - Login isn't idempotent: every attempt counts against the rate limit.
+    - Register isn't either: a register that timed out may have created the account, so a
+      blind retry answers "email already registered".
+    - Checkout *is* idempotent (the Idempotency-Key), but it charges money, so the buyer decides.
+      The page keeps the same key, so pressing *Pay* again is a safe retry.
+  - Mutations have `retry: false` explicitly. The per-query retry settings that existed before
+    were removed; the one rule covers them.
+- **Checked in the browser** by patching `fetch` in the page:
+  - a 5 s response showed the notice at about 3 s and hid it when the page loaded;
+  - two 503s followed by success were retried after 1 s and then 2 s, and the page loaded.
+- `GET /api/auth/me` now answers 200 `{"user": null}` when signed out instead of 401. Signed out
+  is a normal state, and the 401 showed as a red console error on every first visit.
+
+#### Error pages
+
+- **One 404 page** ([`NotFoundPage`](frontend/src/features/system/NotFoundPage.tsx)) is used for:
+  - unknown routes;
+  - unknown product slugs (with "Search for it");
+  - orders that don't exist or belong to someone else. The API answers 404 for both, so the page
+    can't tell them apart, and doesn't try to.
+- **Route error page** ([`ErrorPage`](frontend/src/features/system/ErrorPage.tsx)):
+  - Each layout now has a pathless child route with its own `errorElement`, so a crashing page
+    renders the error page *inside* the layout: header and footer stay.
+  - *Try again* navigates to the same URL. A new navigation resets the router's error state;
+    the cart and the session survive.
+  - The layout keeps its own boundary as a last resort.
+  - A dev-only route `/dev/crash` throws on purpose. It is behind `import.meta.env.DEV`, so it
+    isn't in the production bundle.
+
+#### Footer, titles, meta
+
+- **Footer.**
+  - The VISA / Mastercard / PayPal strip is gone: it suggested real card payments.
+  - A notice takes its place: "Demo shop. keymart. is an internship project. Checkout uses
+    simulated test payments only: no card details, no real money, and the keys are fake. Not
+    affiliated with Eneba."
+- **`document.title` on every page**, written as "Page | keymart.", e.g. "Cart | keymart.",
+  "Results for “elden” | keymart.", "Order #5 | keymart.".
+  - One hook does it: [`useDocumentTitle`](frontend/src/hooks/useDocumentTitle.ts).
+  - Parents don't set a title on a 404: React runs a child's effect first, so the parent would
+    overwrite "Order not found".
+- **Head tags.**
+  - Our own SVG favicon ("k." on purple).
+  - A meta description and `robots.txt`.
+  - Open Graph and Twitter card tags with our own 800×420 card
+    ([`og-image.jpg`](frontend/public/og-image.jpg), source in
+    [`og-image-source.html`](docs/design/og-image-source.html)).
+  - The OG tags are static in `index.html`: link-preview crawlers don't run JavaScript.
+
+#### Mobile pass (375 px)
+
+- **Measured with a script, not by eye.** On every page I listed each link, button, input and
+  option smaller than 44×44 px (an input counts as its label's size), and checked
+  `scrollWidth > innerWidth`. That covered:
+  - home, store, product, cart, checkout, orders, an order, a 404 and the status page, signed in;
+  - login, register, home, store and cart, signed out;
+  - the header menu and the filter drawer, open.
+- **Before:** no page scrolled sideways, but every page had small targets:
+  - header icons 30–32 px;
+  - footer links 15 px tall;
+  - pagination 32 px;
+  - cart quantity buttons 28 px;
+  - "Copy" 24 px;
+  - filter inputs 36 px and checkbox rows 20 px.
+- **After:** zero controls under 44×44 px on any of those screens, and still no sideways scroll.
+  - Buttons get `min-h-11` (44 px) below `md`, so desktop keeps Eneba's slimmer controls.
+  - Breadcrumbs hide the current page on phones (it's the `h1` right below), so the trail fits
+    on one row.
+
+#### Accessibility
+
+- **Focus:** a visible `:focus-visible` ring in the accent colour everywhere (since step 5).
+- **Names:** every control has an accessible name. The search box now has an explicit
+  `aria-label`. Decorative images (covers next to their title) have `alt=""`.
+- **Headings:** the store had `h1` → `h3` (filter sections, product cards). It now has
+  screen-reader `h2`s "Filters" and "Products".
+- **Contrast** (WCAG AA 4.5:1 for small text):
+  - Region pink `#e76a8c` measured 3.8:1 on the raised purple. It is now `#f59bb3`, at least
+    5.1:1 on every background it appears on.
+  - The placeholder colour was lightened.
+  - Muted text that sits on the brighter panel colour (login box, buy box, highlighted search
+    row) uses `ink-soft` (5.9:1) instead of `ink-muted` (3.7:1).
+- **Layout shift:** the product skeleton is now `min-h-screen`, so the footer no longer jumps
+  when the product loads.
+- **Target size:** desktop filter checkboxes have more spacing.
+
+#### Lighthouse
+
+Lighthouse 12.8 CLI, with the installed Chrome headless, on the production build served by
+`vite preview` with the production headers. It ran via a one-off `npx lighthouse@12`, which is not
+a project dependency. Scores are Performance / Accessibility / Best practices / SEO.
+
+| Page | Mobile, first run | Mobile, final | Desktop, first run | Desktop, final |
+|---|---|---|---|---|
+| Home | 95 / 100 / 96 / 92 | **95 / 100 / 100 / 100** | 99 / 100 / 96 / 92 | **99 / 100 / 100 / 100** |
+| Store | 97 / 98 / 96 / 92 | **97 / 100 / 100 / 100** | 100 / 95 / 96 / 92 | **100 / 100 / 100 / 100** |
+| Product | 97 / 96 / 96 / 92 | **97 / 100 / 100 / 100** | 86 / 96 / 96 / 92 | **100 / 100 / 100 / 100** |
+
+"First run" was taken after the error-page, footer and mobile changes, so it isn't the old main.
+Login, register, cart and the 404 page also score 100 for accessibility, best practices and SEO.
+
+What the first run flagged, and the fixes:
+- **SEO 92:** `robots.txt` returned `index.html` because of the SPA rewrite. Now a real file.
+- **Best practices 96:** the `/me` 401 in the console. Now 200 `{"user": null}`.
+- **Product, desktop performance 86:** a 0.29 layout shift (the footer moved when the product
+  loaded). Now 0.001.
+- **Accessibility 95–98:** contrast, heading order, checkbox target size (all described above).
+
+Mobile performance stays at 95–97. Largest Contentful Paint is 2.4–2.8 s on Lighthouse's
+throttled 4G profile. Production is served by Vercel's CDN with Brotli, which the local preview
+doesn't use, so these are if anything pessimistic.
+
+#### Security headers
+
+All set in [`vercel.json`](frontend/vercel.json). `vite preview` reads the same file
+([`vite.config.ts`](frontend/vite.config.ts)), so the production build can be checked locally.
+
+| Header | Value | Why |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | Browsers don't guess a script out of a text response. |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Other sites see only our origin, never a path like `/orders/5`. |
+| `X-Frame-Options` + `Content-Security-Policy: frame-ancestors 'none'` | `DENY` | No clickjacking: the shop can't be framed. Both headers, because old browsers only know XFO, and `frame-ancestors` is ignored in a Report-Only policy. |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()` | Turns off powerful APIs we never use, also for any injected script. |
+| `Content-Security-Policy-Report-Only` | see below | The proposed full policy, not enforced yet. |
+
+Proposed CSP:
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
+font-src 'self'; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self';
+form-action 'self'; frame-ancestors 'none'
+```
+
+- Everything is same-origin. The API is behind the `/api` rewrite, and the font and covers are
+  ours, so `'self'` covers it.
+- `script-src 'self'`, with no `'unsafe-inline'`: the Vite build has no inline scripts.
+- `style-src` needs `'unsafe-inline'` for React `style={{…}}` attributes (banner gradients, gift
+  card colours). Tightening it to `style-src-attr` alone isn't supported everywhere yet.
+
+**Why Report-Only first.** An enforced CSP that's wrong breaks the site silently for the visitor:
+a blocked script means a blank page. Report-Only lets the browser apply the policy and log every
+violation, without blocking anything.
+- **Locally:** I browsed every page of the production build with the policy active and recorded
+  `securitypolicyviolation` events. There were zero, including the search dropdown and the cover
+  images.
+- **The detector works:** an injected inline script *was* reported.
+- **Next:** watch the live site's console (Vercel's preview toolbar injects scripts on preview
+  deployments, a known source of reports), then switch the header to
+  `Content-Security-Policy`. To collect reports instead of reading consoles, add a `report-to`
+  endpoint.
+
+#### End-to-end check
+
+- **Locally, on this branch**, as a new signed-out visitor: register → search "hollw knight"
+  (typo) → ↓ Enter opens Hollow Knight → add to cart → checkout → declined test payment (message,
+  cart kept) → successful payment → order #9 with its key and a Copy button → *My orders* lists the
+  declined and the completed order → sign out (`/me` returns `null`, `/api/orders` returns 401).
+- **Live:** after the merge (see DEV_LOG).
 
 ### Still open
 - **Scope** — what is built in depth, what is left out, and why.
