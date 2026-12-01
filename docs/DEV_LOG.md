@@ -238,3 +238,35 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Follow-ups**
 - Unchanged from step 8: no refund path when a payment outlives its reservation; consider removing the footer's payment-brand strip.
+
+## 2026-12-01 — Step 9: homepage from independent blocks
+
+**Done**
+- Layout service: `layout.blocks` (id, type, title, endpoint, show_all_href, position, enabled) and `GET /api/home`. The frontend renders exactly that list; hiding or reordering is an `UPDATE`.
+- One Go package per block under `internal/home/`, each with its own Postgres schema, endpoint and idempotent seed (migrations `00006`–`00011`):
+  - banners: hero + 3 side banners, date window, own gradient/ring artwork + generated covers;
+  - shortcuts: icon row of store filter links;
+  - deals: curated, in stock only, `ends_at` countdown; expired demo deals renew on restart;
+  - bestsellers: ranked by baseline + units sold;
+  - gift cards: coloured tiles.
+- Blocks get product cards through `catalog.Service.Cards(slugs)`. Bestsellers gets sales through the new `orders.FulfilmentListener`: an event after the fulfilment commit, an idempotent counter per order id, and a replay of the last 30 days on startup.
+- `Cache-Control: public, max-age=60` on all homepage endpoints (success only).
+- Frontend: a type → component registry (unknown types skipped with `console.warn`); per block its own query, skeleton, error + retry and error boundary; scrolling rows with arrows; deal countdown; the hardcoded "Recommended" section is removed.
+- Tests: 6 new Go integration tests through the production router, plus a boundary test that fails if a block queries another module's tables (checked that it does). 10 new Vitest tests (150 total).
+- Checked in the browser at 1440 px and 375 px (no horizontal scroll). DB-only demo, each screenshotted (`docs/design/implementation/home-*.jpg`), then reverted:
+  - disabling `deals` removed it after the 60 s cache;
+  - an unknown block type was skipped with a warning;
+  - a missing endpoint showed an error only in that block;
+  - data of the wrong shape crashed only that block, caught by its boundary.
+
+**Key decisions**
+- Modular monolith: one Render free service and one Neon database. The boundary is real anyway: one schema per module, no cross-module SQL or foreign keys (enforced by a test), and contracts that map 1:1 to HTTP calls or events. The README describes the split step by step.
+- Bestsellers doesn't read `orders`. Event after commit + idempotent counter, rather than a cross-module query or a write inside the checkout transaction. Production would use a transactional outbox instead of the startup replay.
+- Deals store no price: they show the current cheapest offer, the price checkout charges.
+- 60 s browser cache is safe: identical for every visitor, and checkout re-checks price and stock. The cost is that a layout change shows within a minute.
+- `href` CHECKs use `LIKE` + `strpos(…, chr(92))` instead of a regex with backslashes. The first version's regex was mangled by the shell; it had only run on my local database, so I fixed the unpushed migration and reset those 6 versions locally.
+
+**Follow-ups**
+- After merging: check the live homepage. The first start replays the live site's earlier orders into bestsellers.
+- Categories tiles from the reference need genres in the catalog.
+- Optional: `s-maxage` + `stale-while-revalidate` at the CDN; a transactional outbox for sales events.

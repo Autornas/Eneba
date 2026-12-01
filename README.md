@@ -3,10 +3,11 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **checkout**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
-> shell, the store, the product page with offers and editions, a client cart, register / sign in /
-> sign out with server-side sessions, and checkout (safe key reservation, simulated payment, key
-> delivery, order history) are in place. Homepage blocks come next.
+> Status: **homepage blocks**. Catalog schema, demo seed (88 products), the catalog API, the
+> Eneba-style shell, the store, the product page with offers and editions, a client cart, register /
+> sign in / sign out with server-side sessions, checkout (safe key reservation, simulated payment,
+> key delivery, order history) and a homepage built from independent blocks (each with its own
+> module, endpoint and tables; layout from the database) are in place.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -64,8 +65,9 @@ docs/       Assignment, design references, AI chat logs, risks & recommendations
 scripts/    Tooling (chat-log export)
 ```
 
-Backend packages follow *handler → service → store* inside each feature (`auth`, `catalog`, `home`,
-`cart`, `orders`); shared HTTP helpers live in `internal/httpx`, wiring in `internal/server`.
+Backend packages follow *handler → service → store* inside each feature (`auth`, `catalog`,
+`orders`, and one package per homepage block under `home/`); shared HTTP helpers live in
+`internal/httpx`, wiring in `internal/server`.
 
 ## Architecture decisions
 
@@ -90,7 +92,6 @@ erDiagram
     orders    ||--|{ order_items : "contains"
     offers    ||--o{ order_items : "is bought as"
     order_items ||--|{ keys   : "delivers"
-    home_blocks ||--o{ banners : "shows"
 
     platforms { smallint id PK
         text slug UK
@@ -141,18 +142,6 @@ erDiagram
         bigint unit_price_cents "price at purchase"
         text product_name "copied at purchase"
         text seller_name "copied at purchase" }
-    home_blocks { int id PK
-        text slug UK
-        text type "banner | product_rail"
-        text source "banners | best_sellers | deals"
-        int position
-        bool enabled }
-    banners { int id PK
-        int block_id FK
-        text title
-        text image_url
-        text link_url
-        int position }
 ```
 
 Built so far:
@@ -161,7 +150,9 @@ Built so far:
 - `users` and `sessions`, in [`00004_auth.sql`](backend/db/migrations/00004_auth.sql);
 - `orders`, `order_items` and `keys.order_item_id`, in [`00005_orders.sql`](backend/db/migrations/00005_orders.sql).
 
-Homepage blocks arrive with their feature.
+The homepage blocks are not in this diagram on purpose: each block owns its own Postgres
+schema with no foreign keys into these tables. They are described under
+[Homepage blocks](#homepage-blocks).
 
 | Relationship | Meaning |
 |---|---|
@@ -175,7 +166,6 @@ Homepage blocks arrive with their feature.
 | orders → order_items | An order has one or more items, one per offer bought (with a quantity). |
 | offers → order_items | Each item records which offer (seller + product) was bought, at what price. |
 | order_items → keys | An item owns exactly `quantity` keys. A key points to at most one item (`keys.order_item_id`), so it can never be sold twice. |
-| home_blocks → banners | A banner block shows its slides; the other blocks compute content from catalog/orders data. |
 
 **Key decisions**
 - **Each platform/region edition is its own product**, as on Eneba ("Elden Ring (PC) Steam Key GLOBAL"
@@ -252,6 +242,12 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 | `POST /api/checkout` | Buy the cart (sign-in + `Idempotency-Key` header) | `{"items":[{"offer_id":54,"quantity":1}],"payment":"success"}` → 201, 402, 409, 422 |
 | `GET /api/orders` | My orders, newest first | → 200 `{"orders":[…]}` |
 | `GET /api/orders/{id}` | One of my orders with its items and keys | → 200, or 404 (also for someone else's order) |
+| `GET /api/home` | Homepage layout: enabled blocks in order | → `[{"id","type","title","endpoint","show_all"}]` |
+| `GET /api/home/banners` | Hero + side banners in their date window | → `{"hero":{…},"side":[…]}` |
+| `GET /api/home/shortcuts` | Icon row of store links | → `{"items":[{"id","label","icon","href"}]}` |
+| `GET /api/home/deals` | Running deals, in stock only, with `ends_at` | → `{"items":[{"ends_at","product":{…}}]}` |
+| `GET /api/home/bestsellers` | Ranked by units sold | → `{"items":[{"rank","product":{…}}]}` |
+| `GET /api/home/gift-cards` | Gift card tiles | → `{"items":[{"color_from","color_to","product":{…}}]}` |
 
 All `POST`/`PUT`/`PATCH`/`DELETE` requests must be `Content-Type: application/json` (415 otherwise),
 which is part of the CSRF protection described under *Authentication*.
@@ -386,6 +382,9 @@ avoids a request and a history entry on every keystroke.
 - Checkout integration tests (Go, real Postgres): 10 concurrent buyers for 1 key, idempotent
   replays and double clicks, declined payments, expired reservations, prices from the database,
   and order privacy. See *Checkout → Tests*. Vitest covers the Idempotency-Key handling.
+- Homepage integration tests (Go, through the production router): layout order and DB toggles,
+  each block's data, bestsellers moving after a real purchase, and a check that no block queries
+  another module's tables. Vitest covers the block registry. See *Homepage blocks → Tests*.
 
 ### Product page
 - **Layout like the reference.**
@@ -754,6 +753,259 @@ touches our servers either.
   buyer can retry with the same key, which returns that pending order (202) rather than paying again.
 - One currency (EUR), no tax/fees.
 
+### Homepage blocks
+
+The homepage is a **layout** plus **independent blocks**. The layout says which blocks to show, in
+which order, with which title. Each block has its own Go package, its own endpoint, its own
+Postgres schema and its own seed. The frontend renders whatever the layout returns, and each block
+fetches its own data.
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        HP[HomePage] -->|1. GET /api/home| L
+        HP -->|2. one request per block| B & S & D & BS & G
+    end
+    subgraph API["Go API (one binary today)"]
+        L[layout] --- Ls[(schema layout)]
+        B[banners] --- Bs[(schema banners)]
+        S[shortcuts] --- Ss[(schema shortcuts)]
+        D[deals] --- Ds[(schema deals)]
+        BS[bestsellers] --- BSs[(schema bestsellers)]
+        G[giftcards] --- Gs[(schema giftcards)]
+        C[catalog] --- Cs[(products, offers, keys)]
+        O[orders] --- Os[(orders, order_items)]
+        D & BS & G -.->|"Cards(slugs)"| C
+        O -.->|"OrderFulfilled(event)"| BS
+    end
+```
+
+Solid lines are each module's own tables; dotted lines are the only ways modules talk to each
+other. Both are Go interfaces, and both map 1:1 to a network call once a module is split out.
+
+| Block | Package | Endpoint | Tables (own schema) | Needs from others |
+|---|---|---|---|---|
+| layout | [`home/layout`](backend/internal/home/layout) | `GET /api/home` | `layout.blocks` (id, type, title, endpoint, show_all_href, position, enabled) | nothing |
+| banners | [`home/banners`](backend/internal/home/banners) | `GET /api/home/banners` | `banners.banners` (slot hero/side, copy, CTA, link, colours, `starts_at`/`ends_at`) | nothing |
+| shortcuts | [`home/shortcuts`](backend/internal/home/shortcuts) | `GET /api/home/shortcuts` | `shortcuts.shortcuts` (label, icon name, store link) | nothing |
+| deals | [`home/deals`](backend/internal/home/deals) | `GET /api/home/deals` | `deals.deals` (product slug, position, `starts_at`, `ends_at`) | catalog cards |
+| bestsellers | [`home/bestsellers`](backend/internal/home/bestsellers) | `GET /api/home/bestsellers` | `bestsellers.product_sales`, `bestsellers.recorded_orders` | catalog cards; sales events from orders |
+| gift cards | [`home/giftcards`](backend/internal/home/giftcards) | `GET /api/home/gift-cards` | `giftcards.tiles` (product slug, position, colours) | catalog cards |
+
+**The layout is data.** `GET /api/home` returns the enabled rows of `layout.blocks` by `position`:
+
+```json
+[{"id":"banners","type":"banners","title":"","endpoint":"/api/home/banners","show_all":null},
+ {"id":"deals","type":"deals","title":"Deals of the day","endpoint":"/api/home/deals","show_all":"/store?sort=discount"}, …]
+```
+
+Hiding, reordering or renaming a block is one `UPDATE`; no deploy is needed:
+
+```sql
+UPDATE layout.blocks SET enabled = false WHERE id = 'deals';    -- hide
+UPDATE layout.blocks SET position = 5 WHERE id = 'gift-cards';  -- move to the top
+```
+
+The seed uses `ON CONFLICT DO NOTHING`, so these edits survive restarts. The table's CHECKs keep
+the data safe to render:
+- `endpoint` must be a same-origin `/api/...` path;
+- `show_all_href` must be a site-relative path: not `//host`, no backslash, no `javascript:`.
+
+`type` deliberately has no fixed list. A backend can ship a new block type before the frontend
+knows it.
+
+| Reference (eneba.com) | Ours |
+|---|---|
+| ![Eneba homepage top](<docs/design/Screenshot 2026-12-01 001052.png>) | ![Our homepage top](docs/design/implementation/home-1-desktop-top.jpg) |
+| ![Eneba product rows](<docs/design/Screenshot 2026-12-01 001102.png>) | ![Our product rows](docs/design/implementation/home-2-desktop-rows.jpg) |
+| ![Eneba gift cards / categories](<docs/design/Screenshot 2026-12-01 001114.png>) | ![Our gift cards](docs/design/implementation/home-3-desktop-gift-cards.jpg) |
+
+Phones: [top](docs/design/implementation/home-4-mobile-top.jpg),
+[rows](docs/design/implementation/home-5-mobile-rows.jpg). DB-only changes:
+- [`deals` disabled](docs/design/implementation/home-6-deals-disabled-in-db.jpg);
+- [one block's endpoint failing](docs/design/implementation/home-7-one-block-endpoint-fails.jpg);
+- [one block crashing while rendering](docs/design/implementation/home-8-one-block-render-error.jpg).
+
+The reference's "Categories" tiles are not built: the catalog has no genres yet.
+
+#### "Each block has its own service": what makes that true here
+
+The blocks run in one process, but every rule that a service boundary would force is already
+enforced:
+
+1. **Own data.** Each block owns one Postgres schema and queries only that schema. There are no
+   joins, and no foreign keys, into another module's tables. A block that shows products stores
+   only the product *slug*. A product that disappears simply drops out of the row (tested).
+2. **Enforced, not promised.** `TestBlocksOnlyQueryTheirOwnSchema` reads the SQL in every block
+   package and fails if it names a table outside the package's schema, e.g. `FROM products` in
+   `deals`. I checked that it fails when such a query is added.
+3. **Narrow contracts instead of shared tables.**
+   - Product data comes through one method, `catalog.Service.Cards(ctx, slugs)`. It returns the same
+     card the store shows: current cheapest price, discount, stock. Each block declares the
+     interface it needs (`deals.Products`, …).
+   - Sales come from the orders module as an event (`orders.FulfilmentListener`). The bestsellers
+     block never reads `orders`.
+4. **Own endpoint, own seed, own cache policy.** Each package registers its own route and has its
+   own idempotent `Seed`. The router only wires them together.
+5. **The frontend knows no block by name.** It reads the layout, picks a component per `type`, and
+   each component calls the `endpoint` it was given (see *Frontend* below).
+
+#### Why a modular monolith (on the free tier)
+
+- **Render's free tier is one web service.** It has 750 instance hours a month: one service running
+  24/7 uses about 730 of them. Six block services would need roughly 6 × 730 hours (paid). On the
+  free tier each would also sleep and cold-start on its own, so the homepage would wait for up to
+  six wake-ups instead of one.
+- **Neon's free plan** gives one database; schemas give each module its own namespace inside it.
+- **The boundary costs almost nothing now and pays off later.**
+  - Today, calls between modules are in-process function calls, not network hops.
+  - There is one deploy and one migration set.
+  - Each module keeps its own schema, contracts and tests.
+  - Splitting is a mechanical change (next section), not a redesign. The hard part, untangling
+    shared tables, was never allowed to happen.
+
+#### How a block becomes its own service
+
+Take `deals` as the example; every block follows the same steps.
+
+1. **Database.** Create the service's own database and move the schema with
+   `pg_dump --schema=deals | psql $DEALS_DATABASE_URL`. The `0000N_home_deals.sql` migration moves
+   into the service's repo. Nothing else references the schema, so nothing breaks.
+2. **Process.** Add a `cmd/deals/main.go` that serves the *same* `deals.Handler` with its own
+   `DATABASE_URL`. Package code does not change.
+3. **Contracts become clients.**
+   - `deals.Products` gets an HTTP implementation calling the catalog service, e.g. a public
+     `GET /api/products?slug=a,b,c`. The store's listing query already supports a slug filter
+     (`ListParams.Slugs`), so this is a handler change.
+   - For **bestsellers**, `FulfilmentListener` turns into a message. The orders service writes an
+     `order_fulfilled` row to an **outbox table** in the same transaction that fulfils the order. A
+     relay publishes it to a queue, or POSTs to the bestsellers service. The consumer is already
+     idempotent per order id (`bestsellers.recorded_orders`), so at-least-once delivery is safe.
+4. **Deploy and route.** The service gets its own Render/Fly/Kubernetes service, its own scaling
+   and its own release cycle. The gateway (today Vercel's `/api/*` rewrite; later an API gateway
+   or ingress) routes `/api/home/deals/*` to it.
+5. **The layout endpoint stays the composition point.**
+   - `layout.blocks.endpoint` still says `/api/home/deals`; the gateway decides where that goes.
+   - Adding, removing or moving a block service is a row in `layout.blocks` plus a route. The
+     frontend does not change.
+   - Composition happens in the browser, so a slow or crashed block service only blanks its own
+     section (each block has its own error boundary and retry).
+   - The alternative is server-side composition: a BFF that fetches the layout and all blocks and
+     returns one document. That means fewer round trips and SEO-friendly HTML, but the slowest
+     block then delays the whole page, and the BFF needs per-block timeouts.
+
+#### Bestsellers: where the sales numbers come from
+
+The ranking needs "units sold per product". Those facts live in `orders` / `order_items`, which
+belong to another module. The options:
+
+| Option | Why not / why |
+|---|---|
+| Query `order_items` from the bestsellers package | Simplest, but it couples bestsellers to the orders schema. It can't survive a split (different databases), and every rename in orders breaks it. Rejected. |
+| Write the counters inside the checkout transaction | Always exact, but orders would write into another module's tables, and a cross-database transaction doesn't exist once they're split. Rejected. |
+| **Event after commit + idempotent counter** (chosen) | Orders calls `OrderFulfilled(order)` on its listeners **after** the fulfilment transaction commits. Bestsellers adds the units to its own `product_sales` table. |
+
+How the chosen option works ([`orders/events.go`](backend/internal/orders/events.go),
+[`home/bestsellers`](backend/internal/home/bestsellers/bestsellers.go)):
+- **One statement records the sale.** It inserts the order id into `recorded_orders` with
+  `ON CONFLICT DO NOTHING`. Only if that insert happened does it add the units, grouped per
+  product. A repeated event therefore never counts twice.
+- **A failed listener never fails a checkout.** The buyer has paid and has the keys, so the error
+  is only logged.
+- **Lost events are replayed on startup.** If the process dies between the commit and the
+  notification, the event is lost. So at startup, orders re-sends every order fulfilled in the
+  last 30 days (`ReplayFulfilled`). The idempotent counter ignores the ones it has seen. The same
+  replay backfills orders placed before this block existed. On the first deploy, that means
+  the live site's earlier test purchases.
+- **Baseline.** `baseline_units` is seeded demo history, so a fresh database doesn't show an empty
+  row. Real sales go into `units_sold`, and the rank is `baseline_units + units_sold`. The
+  numbers are close together on purpose: one or two purchases visibly move a product.
+
+**Trade-offs.**
+- The ranking is *eventually* consistent. On a normal checkout it is up to date before the HTTP
+  response returns. After a crash, it catches up at the next start.
+- A production system would replace the startup replay with a **transactional outbox**: the
+  event row is written in the fulfilment transaction itself, so it can't be lost.
+- The test `TestBestsellers` buys two keys through the real router and checks:
+  - the product overtakes the one above it;
+  - a declined payment counts nothing;
+  - a full replay adds nothing.
+
+#### Caching: `Cache-Control: public, max-age=60`
+
+Every homepage endpoint sends this header on success (never on errors, so a failure isn't
+remembered for a minute). Why this is safe here:
+- **Same answer for everyone.** No endpoint reads the session; nothing is personalised, and no
+  `Set-Cookie` is sent. So a shared cache can't hand one user's data to another.
+- **Money is re-checked at checkout.**
+  - A cached card can show a price or stock level up to 60 s old.
+  - Checkout always reads current prices and locks real keys: a sold-out item gets a 409 and the
+    cart is corrected; the price charged is today's price.
+  - So the cache can only make the homepage look a minute old. It can never make a purchase wrong.
+- **Deals expire on the client.** `ends_at` is an absolute time, and the deals row drops a deal
+  whose time has passed, even if the response is cached.
+- **The cost is a one-minute delay.** A layout change (hiding a block) shows within 60 s.
+
+`max-age` without `s-maxage` means only the visitor's browser caches; Vercel's CDN still passes
+every request to the API. If traffic grew, the next steps would be `s-maxage=60,
+stale-while-revalidate=300` (one API hit per minute per edge) and an ETag.
+
+#### Frontend
+
+- **Registry.** [`HomePage`](frontend/src/features/home/HomePage.tsx) fetches `/api/home`, then maps
+  each entry through [`blockRegistry`](frontend/src/features/home/blockRegistry.ts), a
+  `type → component` map. [`resolveBlocks`](frontend/src/features/home/registry.ts) keeps the API
+  order and skips unknown types with `console.warn`, so the page never crashes. It ignores
+  `Object.prototype` keys, so a type called `constructor` can't match anything.
+- **Each block on its own.** Every block runs inside
+  [`BlockFrame`](frontend/src/features/home/BlockFrame.tsx), which provides:
+  - its own TanStack Query on its own `endpoint` (one quiet retry);
+  - its own skeleton, sized like the content;
+  - its own error message with *Try again*;
+  - the title and *Show all* link from the layout.
+  An empty block (no running deals) renders nothing.
+- **Error boundary per block.** [`BlockBoundary`](frontend/src/features/home/BlockBoundary.tsx)
+  catches render errors, e.g. a response with an unexpected shape. *Try again* drops that block's
+  cached query. One broken block never breaks the page.
+- **Rows.** [`ScrollRow`](frontend/src/features/home/components/ScrollRow.tsx):
+  - horizontal scroll with snap: swipe on phones, round arrow buttons from `md`;
+  - an arrow hides at its end of the row;
+  - about 5.5 cards are visible on desktop, so the cut-off card shows the row scrolls, as on the
+    reference;
+  - the arrows respect `prefers-reduced-motion`.
+- **Deals countdown.** One 1-second timer per row, not one per card. The ticking text is
+  `aria-hidden`; screen readers get a static "Deal ends 2 Dec 2026, 07:34" instead.
+- **Banners.** Our own artwork: the banner's gradient, concentric rings in its accent colour, and
+  generated product covers. On phones the side banners become a swipe row.
+- **Safety.** Colours from the API are used only if they match `#rrggbb`. Every link goes through
+  `safeNext`. `getBlock` refuses endpoints that aren't `/api/...`.
+
+#### Tests
+
+- **Go** ([`home_test.go`](backend/internal/home/home_test.go), real router + fresh database):
+  - layout order; a disabled block is hidden; a reorder takes effect; the seed keeps database
+    edits; off-site `show_all` links are rejected by the CHECK; the cache header is sent;
+  - banners: hero + 3 side banners, date window (an expired and a future banner are hidden);
+  - shortcuts: order and links;
+  - deals: 12 running, in stock; sold-out and ended deals are hidden; re-seeding renews only
+    ended demo deals;
+  - gift cards: order, kinds, unknown slug ignored;
+  - bestsellers: baseline ranking, a purchase changes the ranking, a declined payment and a replay
+    don't;
+  - module boundaries: no block queries another module's tables.
+- **Vitest** ([`home.test.ts`](frontend/src/features/home/home.test.ts)): the registry skips
+  unknown types with a warning and keeps the order; `constructor` is not a type; countdown
+  formatting; gift card titles; colour validation.
+
+#### Limitations
+
+- There is no admin UI: blocks are edited with SQL, which is what the assignment asks to show.
+- A homepage visit makes 1 + 5 requests. They run in parallel over HTTP/2 and are browser-cached
+  for 60 s. A server-side composition endpoint would save round trips; it is not needed at this
+  size.
+- The section background alternates by position in the layout, so a block that turns out empty
+  can leave two sections of the same colour next to each other.
+
 ### Styling
 Reference: the eneba.com screenshots in [`docs/design/`](docs/design/). Our result is in
 [`docs/design/implementation/`](docs/design/implementation/). The tokens live in
@@ -813,7 +1065,6 @@ The footer says the site is an independent demo, not affiliated with Eneba.
 
 ### Still open
 - **Scope** — what is built in depth, what is left out, and why.
-- **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
 - **Server cart** — whether to move the cart server-side on sign-in (currently client-only, see above).
 - **Known limitations / production next steps**
 
