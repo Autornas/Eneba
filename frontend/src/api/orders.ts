@@ -5,7 +5,7 @@ import { ApiError, api, postJson } from "./client";
 export const ORDER_STATUSES = ["pending", "paid", "fulfilled", "failed", "expired"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** The two simulated payments. There is deliberately no card payment (see README "Checkout"). */
+/** The two simulated payments. There is deliberately no card payment (see docs/architecture.md "Checkout"). */
 export type PaymentChoice = "success" | "decline";
 
 export type CheckoutLine = { offer_id: number; quantity: number }; // no price: the server decides

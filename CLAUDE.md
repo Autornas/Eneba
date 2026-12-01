@@ -41,7 +41,7 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api â†
 
 ## Workflow
 - Make small, focused changes; one concern per commit.
-- Explain non-obvious decisions (in the reply, and in the README's decisions section when architectural).
+- Explain non-obvious decisions (in the reply, and in docs/architecture.md when architectural; the README keeps a short summary that links there).
 - Do not add libraries (Go modules or npm packages) without asking the user first.
 - Keep `docs/risks-and-recommendations.txt` checkboxes up to date when an item gets done.
 - Chat logs are required deliverables: `node scripts/export-chat-logs.mjs` writes them to `docs/ai-logs/`.

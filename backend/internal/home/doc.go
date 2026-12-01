@@ -13,12 +13,12 @@
 //	giftcards    GET /api/home/gift-cards   gift card tiles                 schema giftcards
 //
 // The packages share one binary and one database today (a modular monolith: the free tier
-// runs one service). README "Homepage blocks" explains how each one becomes its own service.
+// runs one service). docs/architecture.md "Homepage blocks" explains how each one becomes its own service.
 package home
 
 import "time"
 
 // CacheFor is how long browsers may reuse a homepage response. Every homepage endpoint
 // returns the same JSON to every visitor, and stock/prices shown here are re-checked at
-// checkout, so a minute-old answer is harmless (README "Homepage blocks: caching").
+// checkout, so a minute-old answer is harmless (docs/architecture.md "Homepage blocks: caching").
 const CacheFor = 60 * time.Second

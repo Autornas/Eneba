@@ -22,7 +22,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: BCRYPT_COST
-        value: "10" # ~0.55 s per hash at 0.1 CPU (measured); see README Authentication
+        value: "10" # ~0.55 s per hash at 0.1 CPU (measured); see docs/architecture.md "Authentication"
       - key: TRUSTED_PROXY_HOPS
         value: "4" # measured: requests via Vercel reach the app with 4 X-Forwarded-For entries (client first)
       - key: AUTH_RATE_LIMIT_PER_MIN

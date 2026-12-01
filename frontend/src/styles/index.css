@@ -16,7 +16,7 @@
 }
 
 /*
-  Design tokens measured from docs/design/*.png (pixel-sampled, see README "Styling").
+  Design tokens measured from docs/design/*.png (pixel-sampled, see docs/architecture.md "Styling").
   Tailwind v4 turns each token into utilities: --color-card -> bg-card / text-card / border-card,
   --text-price -> text-price, --radius-cta -> rounded-cta, --container-shell -> max-w-shell.
 */

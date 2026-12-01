@@ -5,7 +5,7 @@
 // after each fulfilled order, and replays recent orders on startup and every few minutes.
 // Recording is idempotent per order id, so a repeated or replayed notification never counts a
 // sale twice.
-// README "Bestsellers: where the sales numbers come from" explains the trade-off.
+// docs/architecture.md "Bestsellers: where the sales numbers come from" explains the trade-off.
 package bestsellers
 
 import (

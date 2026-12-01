@@ -38,7 +38,7 @@ type CheckoutResult struct {
 
 var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// Checkout runs one purchase. The steps (README "Checkout" explains them in detail):
+// Checkout runs one purchase. The steps (docs/architecture.md "Checkout" explains them in detail):
 //
 //  0. validate, release stale reservations
 //  1. same Idempotency-Key seen before? -> return that order (or 422 if the cart differs)

@@ -12,7 +12,7 @@ import { cartActionsForShortages, shortageText } from "./shortages";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 // Deliberately NO card fields: this is a public demo, and it must never look like it collects
-// real card data (README "Checkout" explains). The buyer picks the simulated outcome instead.
+// real card data (docs/architecture.md "Checkout" explains). The buyer picks the simulated outcome instead.
 const PAYMENT_OPTIONS: { value: PaymentChoice; title: string; text: string }[] = [
   { value: "success", title: "Test payment – succeeds", text: "Simulated payment that is approved. You get your keys right away." },
   { value: "decline", title: "Test payment – declined", text: "Simulated payment that the bank declines. Nothing is bought, your cart is kept." },
