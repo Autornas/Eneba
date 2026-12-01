@@ -21,6 +21,7 @@ func (h *Handler) Register(r chi.Router) {
 	r.Get("/products", h.list)
 	r.Get("/products/{slug}", h.product)
 	r.Get("/filters", h.filters)
+	r.Get("/search/suggest", h.suggest)
 }
 
 // GET /api/products?platform=steam,xbox&region=global&kind=game&min_price=1000&max_price=5000

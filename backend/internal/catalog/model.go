@@ -99,3 +99,20 @@ var kinds = []Ref{
 func discountPercent(priceCents, retailCents int64) int {
 	return int(max(0, (200*(retailCents-priceCents)+retailCents)/(2*retailCents)))
 }
+
+// Suggestion is one row of the header search dropdown: just enough to recognise the product.
+type Suggestion struct {
+	Slug             string  `json:"slug"`
+	Name             string  `json:"name"`
+	ImageURL         *string `json:"image_url"`
+	Platform         Ref     `json:"platform"`
+	LowestPriceCents *int64  `json:"lowest_price_cents"` // null when out of stock
+}
+
+// Suggestions is GET /api/search/suggest: the best matches plus how many there are in total
+// (for "See all N results"). Query is the normalised search text the items were found for.
+type Suggestions struct {
+	Query string       `json:"query"`
+	Items []Suggestion `json:"items"`
+	Total int          `json:"total"`
+}

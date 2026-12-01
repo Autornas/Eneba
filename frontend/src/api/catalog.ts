@@ -106,3 +106,19 @@ export const listProducts = (query: ProductQuery = {}) => {
 export const getProduct = (slug: string) => api<ProductDetail>(`/products/${encodeURIComponent(slug)}`);
 
 export const getFilters = () => api<Filters>("/filters");
+
+/** One row of the header search dropdown (GET /api/search/suggest). */
+export type Suggestion = {
+  slug: string;
+  name: string;
+  image_url: string | null;
+  platform: Ref;
+  lowest_price_cents: number | null; // null when out of stock
+};
+
+/** Top matches + how many there are in total; `query` is the normalised text they match. */
+export type Suggestions = { query: string; items: Suggestion[]; total: number };
+
+/** `signal` lets TanStack Query abort the request when a newer query replaces it. */
+export const getSuggestions = (q: string, signal?: AbortSignal) =>
+  api<Suggestions>(`/search/suggest?q=${encodeURIComponent(q)}`, { signal });

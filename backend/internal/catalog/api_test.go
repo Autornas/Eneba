@@ -185,6 +185,65 @@ func TestCatalogAPI(t *testing.T) {
 		}
 	})
 
+	t.Run("search suggestions", func(t *testing.T) {
+		suggest := func(q string) (catalog.Suggestions, http.Header) {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/search/suggest?q="+url.QueryEscape(q), nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("q=%q: %d %s", q, rec.Code, rec.Body)
+			}
+			var s catalog.Suggestions
+			if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil {
+				t.Fatal(err)
+			}
+			return s, rec.Header()
+		}
+
+		// A typo still finds the product, first.
+		s, h := suggest("eldn ring")
+		if len(s.Items) == 0 || !strings.HasPrefix(s.Items[0].Name, "Elden Ring") {
+			t.Fatalf("eldn ring: %+v", s.Items)
+		}
+		if cc := h.Get("Cache-Control"); cc != "public, max-age=30" {
+			t.Errorf("Cache-Control = %q", cc)
+		}
+
+		// At most 6 items; total counts every match; same items and order as the store search.
+		s, _ = suggest("  KEY ")
+		var p catalog.ProductPage
+		api.getOK("/api/products?q=key&page_size=6", &p)
+		if len(s.Items) != catalog.MaxSuggestions || s.Total != p.Total || s.Total <= catalog.MaxSuggestions || s.Query != "KEY" {
+			t.Fatalf("q=key: %d items, total %d (store %d), query %q", len(s.Items), s.Total, p.Total, s.Query)
+		}
+		for i, it := range s.Items {
+			want := p.Items[i]
+			samePrice := (it.LowestPriceCents == nil) == (want.LowestPriceCents == nil) &&
+				(it.LowestPriceCents == nil || *it.LowestPriceCents == *want.LowestPriceCents)
+			if it.Slug != want.Slug || it.Name != want.Name || it.Platform != want.Platform || !samePrice {
+				t.Errorf("item %d: suggest %+v, store %s", i, it, want.Slug)
+			}
+		}
+
+		// Too short (while typing) -> empty list, not an error.
+		for _, q := range []string{"", " ", "e", "  e  "} {
+			if s, _ := suggest(q); len(s.Items) != 0 || s.Total != 0 || s.Items == nil {
+				t.Errorf("q=%q: %+v, want an empty (non-null) list", q, s)
+			}
+		}
+
+		// No match: empty list, total 0.
+		if s, _ := suggest("pizza"); len(s.Items) != 0 || s.Total != 0 {
+			t.Errorf("q=pizza: %+v", s)
+		}
+
+		// Longer than the search allows: 400, like /api/products, and not cached.
+		status, _ := api.get("/api/search/suggest?q=" + strings.Repeat("x", 101))
+		if status != http.StatusBadRequest {
+			t.Errorf("101 chars: %d, want 400", status)
+		}
+	})
+
 	t.Run("invalid parameters return 400 with a message", func(t *testing.T) {
 		for _, qs := range []string{
 			"sort=bogus", "sort=price%3Bdrop", "min_price=-1", "max_price=-5", "min_price=500&max_price=100",
