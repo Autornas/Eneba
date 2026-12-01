@@ -167,3 +167,70 @@ export function PlatformIcon({ slug, ...p }: IconProps & { slug: string }) {
   const pc = slug === "steam" || slug === "epic-games" || slug === "gog";
   return pc ? <MonitorIcon {...p} /> : <GamepadIcon {...p} />;
 }
+
+const GiftIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3" y="8" width="18" height="13" rx="1.5" />
+    <path d="M3 12h18M12 8v13M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8Zm0 0c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8Z" />
+  </Icon>
+);
+
+const RepeatIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5" />
+  </Icon>
+);
+
+const PuzzleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 4h3.5v2a1.5 1.5 0 0 0 3 0V4H19v4.5h-2a1.5 1.5 0 0 0 0 3h2V16h-3.5v-2a1.5 1.5 0 0 0-3 0v2H9v-3.5H7a1.5 1.5 0 0 1 0-3h2Z" />
+    <path d="M9 16v4h10v-4" />
+  </Icon>
+);
+
+const HandheldIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="2" y="6" width="20" height="12" rx="3" />
+    <rect x="7.5" y="8.5" width="9" height="7" rx="0.5" />
+    <path d="M4.5 11v2M5.5 12h-2M19 11.5h.01M19.5 13.5h.01" />
+  </Icon>
+);
+
+const TagIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 12V4h8l10 10-8 8L3 12Z" />
+    <circle cx="7.5" cy="8.5" r="1.5" />
+  </Icon>
+);
+
+const GridIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="4" y="4" width="7" height="7" rx="1" />
+    <rect x="13" y="4" width="7" height="7" rx="1" />
+    <rect x="4" y="13" width="7" height="7" rx="1" />
+    <rect x="13" y="13" width="7" height="7" rx="1" />
+  </Icon>
+);
+
+export const ClockIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Icon>
+);
+
+const shortcutIcons: Record<string, (p: IconProps) => ReactNode> = {
+  gamepad: GamepadIcon,
+  monitor: MonitorIcon,
+  handheld: HandheldIcon,
+  "gift-card": GiftIcon,
+  subscription: RepeatIcon,
+  puzzle: PuzzleIcon,
+  tag: TagIcon,
+};
+
+/** Homepage shortcut glyph by name (the API sends the name); unknown names get a grid. */
+export function ShortcutIcon({ name, ...p }: IconProps & { name: string }) {
+  const Glyph = Object.prototype.hasOwnProperty.call(shortcutIcons, name) ? shortcutIcons[name] : undefined;
+  return Glyph ? <Glyph {...p} /> : <GridIcon {...p} />;
+}
