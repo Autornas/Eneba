@@ -14,6 +14,7 @@ import (
 
 	"github.com/Autornas/Eneba/backend/internal/config"
 	"github.com/Autornas/Eneba/backend/internal/database"
+	"github.com/Autornas/Eneba/backend/internal/orders"
 	"github.com/Autornas/Eneba/backend/internal/seed"
 	"github.com/Autornas/Eneba/backend/internal/server"
 )
@@ -61,6 +62,14 @@ func run(logger *slog.Logger) error {
 		"platforms", counts.Platforms, "regions", counts.Regions, "sellers", counts.Sellers,
 		"products", counts.Products, "offers", counts.Offers, "keys", counts.Keys,
 		"available_keys", counts.AvailableKeys, "out_of_stock_offers", counts.OutOfStockOffers)
+
+	// Release keys of checkouts that died mid-way (e.g. the previous process was killed between
+	// reserving and paying). The same sweep also runs before every checkout.
+	released, err := orders.NewStore(pool).ExpireStale(ctx, orders.ReservationTTL)
+	if err != nil {
+		return err
+	}
+	logger.Info("stale reservations released", "keys", released)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
