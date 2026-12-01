@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -130,6 +131,42 @@ func (s *Service) checkSlugs(ctx context.Context, param, table string, given []s
 		}
 	}
 	return given, nil
+}
+
+// MaxCards caps one Cards call: homepage rows show a dozen products, not the whole catalog.
+const MaxCards = 48
+
+// Cards returns the listing cards of the given products, in the order the slugs were given.
+// Unknown slugs are skipped, not an error: homepage blocks store product slugs without a
+// foreign key (they live in other modules), so a removed product simply drops out of a row.
+//
+// This is the catalog's contract with the homepage blocks: they ask the catalog for cards
+// instead of reading products/offers/keys themselves. In a split deployment the same call
+// becomes an HTTP request to the catalog service.
+func (s *Service) Cards(ctx context.Context, slugs []string) ([]ProductSummary, error) {
+	slugs = slices.Compact(slices.Clone(slugs)) // only removes adjacent repeats; map below handles the rest
+	if len(slugs) == 0 {
+		return []ProductSummary{}, nil
+	}
+	if len(slugs) > MaxCards {
+		slugs = slugs[:MaxCards]
+	}
+	items, _, err := s.store.ListProducts(ctx, ListParams{Slugs: slugs, Sort: "name", Page: 1, PageSize: len(slugs)})
+	if err != nil {
+		return nil, fmt.Errorf("product cards: %w", err)
+	}
+	bySlug := make(map[string]ProductSummary, len(items))
+	for _, it := range items {
+		bySlug[it.Slug] = it
+	}
+	out := make([]ProductSummary, 0, len(items))
+	for _, slug := range slugs {
+		if it, ok := bySlug[slug]; ok {
+			out = append(out, it)
+			delete(bySlug, slug) // a repeated slug appears once
+		}
+	}
+	return out, nil
 }
 
 // Filters returns the data for the filter panel.

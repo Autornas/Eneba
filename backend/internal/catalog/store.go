@@ -25,6 +25,7 @@ func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
 // ListParams are validated listing parameters (see Service.List).
 type ListParams struct {
 	Platforms, Regions, Kinds []string
+	Slugs                     []string // only these products (homepage blocks ask for cards by slug)
 	MinPrice, MaxPrice        *int64
 	Query                     string
 	Sort                      string // a key of sortSQL
@@ -69,6 +70,9 @@ func buildListQuery(p ListParams) (listSQL, countSQL string, args sqlArgs) {
 	}
 	if len(p.Kinds) > 0 {
 		where = append(where, "p.kind = ANY("+args.arg(p.Kinds)+"::text[])")
+	}
+	if len(p.Slugs) > 0 {
+		where = append(where, "p.slug = ANY("+args.arg(p.Slugs)+"::text[])")
 	}
 
 	// 2. Search: substring match OR fuzzy word match; rank prefix > substring > fuzzy.
