@@ -24,6 +24,7 @@ import (
 	"github.com/Autornas/Eneba/backend/internal/auth"
 	"github.com/Autornas/Eneba/backend/internal/catalog"
 	"github.com/Autornas/Eneba/backend/internal/database/dbtest"
+	"github.com/Autornas/Eneba/backend/internal/maintenance"
 	"github.com/Autornas/Eneba/backend/internal/orders"
 	"github.com/Autornas/Eneba/backend/internal/seed"
 	"github.com/Autornas/Eneba/backend/internal/server"
@@ -326,8 +327,8 @@ func TestBestsellers(t *testing.T) {
 		// Replaying all fulfilled orders (what startup does) counts nothing twice.
 		svc := orders.NewService(e.pool, nil, server.NewBestsellers(e.pool, catalog.NewService(catalog.NewStore(e.pool))))
 		n, err := svc.ReplayFulfilled(context.Background(), time.Now().Add(-time.Hour))
-		if err != nil || n != 1 {
-			t.Fatalf("replay: %d orders, %v", n, err)
+		if err != nil || n != 0 {
+			t.Fatalf("replay applied %d orders (%v), want 0: the order was already counted", n, err)
 		}
 		var sold int
 		if err := e.pool.QueryRow(context.Background(),
@@ -422,4 +423,137 @@ func TestBlocksOnlyQueryTheirOwnSchema(t *testing.T) {
 			t.Errorf("%s: found no SQL table references at all; is the regexp still right?", dir)
 		}
 	}
+}
+
+// ---- maintenance loop -----------------------------------------------------------------------
+
+// TestMaintenanceRun: one run of the production task list (what the loop does every interval)
+// repairs the homepage without a restart.
+func TestMaintenanceRun(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	run := func(seedDemo bool) {
+		t.Helper()
+		loop := &maintenance.Loop{Tasks: server.MaintenanceTasks(e.pool, seedDemo), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		if failed := loop.RunOnce(ctx); failed != 0 {
+			t.Fatalf("%d maintenance tasks failed", failed)
+		}
+	}
+	dealSlugs := func() []string {
+		var res productRow
+		e.get("/api/home/deals", &res)
+		return res.slugs()
+	}
+	endsAt := func(slug string) time.Time {
+		t.Helper()
+		var at time.Time
+		if err := e.pool.QueryRow(ctx, `SELECT ends_at FROM deals.deals WHERE product_slug = $1`, slug).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+
+	t.Run("an ended demo deal comes back after one run", func(t *testing.T) {
+		slug := dealSlugs()[0]
+		e.exec(`UPDATE deals.deals SET starts_at = now() - interval '7 days', ends_at = now() - interval '1 minute' WHERE product_slug = $1`, slug)
+		if slices.Contains(dealSlugs(), slug) {
+			t.Fatalf("ended deal %s still shown", slug)
+		}
+
+		run(false) // SEED_DEMO_DATA=false: demo deals are left alone
+		if slices.Contains(dealSlugs(), slug) {
+			t.Fatalf("deal %s renewed although demo data is off", slug)
+		}
+
+		run(true)
+		if !slices.Contains(dealSlugs(), slug) || !endsAt(slug).After(time.Now()) {
+			t.Fatalf("deal %s not renewed (ends %s)", slug, endsAt(slug))
+		}
+	})
+
+	t.Run("running, deleted and non-demo deals are not touched", func(t *testing.T) {
+		running := dealSlugs()[1]
+		before := endsAt(running)
+		deleted := dealSlugs()[2]
+		e.exec(`DELETE FROM deals.deals WHERE product_slug = $1`, deleted)
+		e.exec(`INSERT INTO deals.deals (product_slug, starts_at, ends_at) VALUES ('hades-pc-epic-games-key-global', now() - interval '2 days', now() - interval '1 day')`)
+
+		run(true)
+		if !endsAt(running).Equal(before) {
+			t.Errorf("running deal %s moved: %s -> %s", running, before, endsAt(running))
+		}
+		if slices.Contains(dealSlugs(), deleted) {
+			t.Errorf("deleted demo deal %s came back", deleted)
+		}
+		if endsAt("hades-pc-epic-games-key-global").After(time.Now()) {
+			t.Error("a non-demo deal was renewed")
+		}
+	})
+
+	t.Run("a lost bestseller notification is repaired", func(t *testing.T) {
+		const slug = "hades-pc-steam-key-global"
+		if code := e.checkout(e.signUp(), e.cheapestOffer(slug), 3, "success"); code != http.StatusCreated {
+			t.Fatalf("checkout: %d", code)
+		}
+		sold := func() int {
+			t.Helper()
+			var n int
+			if err := e.pool.QueryRow(ctx, `SELECT units_sold FROM bestsellers.product_sales WHERE product_slug = $1`, slug).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		if sold() != 3 {
+			t.Fatalf("units_sold = %d after checkout, want 3", sold())
+		}
+		// Simulate the notification never arriving.
+		e.exec(`DELETE FROM bestsellers.recorded_orders`)
+		e.exec(`UPDATE bestsellers.product_sales SET units_sold = 0`)
+
+		run(true)
+		if sold() != 3 {
+			t.Fatalf("units_sold = %d after one run, want 3", sold())
+		}
+		run(true) // idempotent: a second run adds nothing
+		if sold() != 3 {
+			t.Fatalf("units_sold = %d after a second run, want 3", sold())
+		}
+	})
+
+	t.Run("a stale reservation is released", func(t *testing.T) {
+		var orderID, keyID int64
+		var userID int64
+		if err := e.pool.QueryRow(ctx, `SELECT id FROM users LIMIT 1`).Scan(&userID); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.pool.QueryRow(ctx, `
+			INSERT INTO orders (user_id, status, total_cents, idempotency_key, request_hash, created_at)
+			VALUES ($1, 'pending', 100, gen_random_uuid(), decode(repeat('00', 32), 'hex'), now() - interval '1 hour')
+			RETURNING id`, userID).Scan(&orderID); err != nil {
+			t.Fatal(err)
+		}
+		var itemID int64
+		if err := e.pool.QueryRow(ctx, `
+			INSERT INTO order_items (order_id, offer_id, quantity, unit_price_cents, product_slug, product_name, seller_name)
+			SELECT $1, o.id, 1, 100, 'x', 'x', 'x' FROM offers o LIMIT 1 RETURNING id`, orderID).Scan(&itemID); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.pool.QueryRow(ctx, `
+			UPDATE keys SET status = 'reserved', order_item_id = $1
+			WHERE id = (SELECT k.id FROM keys k JOIN order_items oi ON oi.offer_id = k.offer_id
+			            WHERE oi.id = $1 AND k.status = 'available' LIMIT 1)
+			RETURNING id`, itemID).Scan(&keyID); err != nil {
+			t.Fatal(err)
+		}
+
+		run(true)
+		var status, keyStatus string
+		if err := e.pool.QueryRow(ctx, `SELECT o.status, k.status FROM orders o, keys k WHERE o.id = $1 AND k.id = $2`,
+			orderID, keyID).Scan(&status, &keyStatus); err != nil {
+			t.Fatal(err)
+		}
+		if status != "expired" || keyStatus != "available" {
+			t.Fatalf("order %s, key %s; want expired, available", status, keyStatus)
+		}
+	})
 }
