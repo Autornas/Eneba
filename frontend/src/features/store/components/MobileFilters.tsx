@@ -30,7 +30,7 @@ export function MobileFilters({
         <h2 id="mobile-filters-title" className="text-lg font-bold">
           Filters
         </h2>
-        <button ref={closeRef} type="button" onClick={onClose} aria-label="Close filters" className="p-1">
+        <button ref={closeRef} type="button" onClick={onClose} aria-label="Close filters" className="-mr-2.5 flex size-11 items-center justify-center">
           <CloseIcon />
         </button>
       </div>

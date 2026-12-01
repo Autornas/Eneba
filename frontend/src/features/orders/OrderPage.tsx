@@ -64,7 +64,7 @@ export function OrderPage() {
         </div>
       )}
       <nav className="mb-2 text-xs text-ink-muted">
-        <Link to="/orders" className="hover:underline">
+        <Link to="/orders" className="inline-flex min-h-11 items-center hover:underline md:min-h-0">
           My orders
         </Link>{" "}
         / Order #{o.id}
@@ -120,7 +120,7 @@ function ItemCard({ item, fulfilled }: { item: OrderItem; fulfilled: boolean }) 
       <div className="flex gap-4">
         <img src={`/api/covers/${item.product_slug}.svg`} alt="" width={54} height={72} className="h-[72px] w-[54px] shrink-0 object-cover" />
         <div className="min-w-0 flex-1">
-          <Link to={`/product/${item.product_slug}`} className="line-clamp-2 text-sm font-bold hover:underline">
+          <Link to={`/product/${item.product_slug}`} className="line-clamp-2 py-0.5 text-sm font-bold hover:underline">
             {item.product_name}
           </Link>
           <p className="text-xs text-ink-soft">Sold by {item.seller_name}</p>
@@ -160,7 +160,7 @@ function KeyRow({ code }: { code: string }) {
   return (
     <li className="flex items-center gap-2 bg-raised p-2 pl-3">
       <code className="min-w-0 flex-1 truncate font-mono text-sm font-bold tracking-wider select-all">{code}</code>
-      <button type="button" onClick={() => void copy()} className="shrink-0 rounded-control bg-buy px-3 py-1 text-xs font-bold text-card hover:brightness-95">
+      <button type="button" onClick={() => void copy()} className="min-h-11 shrink-0 rounded-control bg-buy px-3 py-1 text-xs font-bold text-card hover:brightness-95 md:min-h-0">
         {state === "copied" ? "Copied ✓" : state === "failed" ? "Select & copy" : "Copy"}
       </button>
       <span className="sr-only" aria-live="polite">

@@ -10,7 +10,7 @@ import { pageItems, storeHref, type StoreState } from "../storeState";
 export function Pagination({ state, totalPages }: { state: StoreState; totalPages: number }) {
   if (totalPages <= 1) return null;
   const href = (page: number) => storeHref({ ...state, page });
-  const arrow = "flex size-8 items-center justify-center rounded-control border border-ink/70";
+  const arrow = "flex size-11 items-center justify-center rounded-control border border-ink/70 md:size-8";
 
   return (
     <nav aria-label="Pagination" className="mt-8 flex justify-center">
@@ -38,7 +38,7 @@ export function Pagination({ state, totalPages }: { state: StoreState; totalPage
                 aria-label={`Page ${item}`}
                 aria-current={item === state.page ? "page" : undefined}
                 className={cx(
-                  "flex h-8 min-w-8 items-center justify-center px-1.5 text-sm font-bold tabular-nums",
+                  "flex h-11 min-w-11 items-center justify-center px-1.5 text-sm font-bold tabular-nums md:h-8 md:min-w-8",
                   item === state.page ? "text-buy" : "hover:text-accent",
                 )}
               >

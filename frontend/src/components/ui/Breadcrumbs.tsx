@@ -14,7 +14,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
             <li key={`${c.label}-${i}`} className="flex items-center gap-1">
               {i > 0 && <ChevronRightIcon size={12} className="text-ink-muted" />}
               {c.to && !last ? (
-                <Link to={c.to} className="hover:text-ink hover:underline">
+                <Link to={c.to} className="inline-flex min-h-11 min-w-11 items-center hover:text-ink hover:underline md:min-h-0 md:min-w-0">
                   {c.label}
                 </Link>
               ) : (

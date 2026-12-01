@@ -12,7 +12,8 @@ const variants: Record<Variant, string> = {
 
 export const buttonClass = (variant: Variant = "filled", className?: string) =>
   cx(
-    "inline-flex items-center justify-center gap-2 rounded-control px-6 py-1.5 text-sm font-bold",
+    // min-h-11: 44 px tap target on phones; desktop keeps Eneba's slimmer buttons.
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-6 py-1.5 text-sm font-bold md:min-h-0",
     "transition-colors disabled:cursor-not-allowed disabled:opacity-60",
     variants[variant],
     className,

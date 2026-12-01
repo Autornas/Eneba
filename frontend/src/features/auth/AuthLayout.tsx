@@ -7,7 +7,7 @@ export function AuthLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-card">
       <header className="px-6 py-4">
-        <Link to="/" className="text-2xl font-extrabold tracking-tight" aria-label={`${BRAND_NAME} home`}>
+        <Link to="/" className="inline-block py-1.5 text-2xl font-extrabold tracking-tight" aria-label={`${BRAND_NAME} home`}>
           {BRAND_NAME}
           <span className="text-accent">.</span>
         </Link>

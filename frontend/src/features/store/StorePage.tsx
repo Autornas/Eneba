@@ -125,7 +125,7 @@ export function StorePage() {
             <button
               type="button"
               onClick={() => setFiltersOpen(true)}
-              className="flex items-center gap-2 rounded-full bg-chip px-3.5 py-1.5 text-xs font-bold md:hidden"
+              className="flex min-h-11 items-center gap-2 rounded-full bg-chip px-4 py-1.5 text-xs font-bold md:hidden"
             >
               <FilterIcon size={16} />
               Filters{nFilters > 0 && ` (${nFilters})`}

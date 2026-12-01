@@ -20,7 +20,7 @@ export function HealthPanel() {
         <button
           type="button"
           onClick={() => refetch()}
-          className="rounded-control bg-buy px-3 py-1 text-sm font-bold text-card hover:brightness-95 disabled:opacity-60"
+          className="min-h-11 rounded-control bg-buy px-3 py-1 text-sm font-bold text-card hover:brightness-95 disabled:opacity-60 md:min-h-0"
           disabled={isFetching}
         >
           {isFetching ? "Checking…" : "Recheck"}

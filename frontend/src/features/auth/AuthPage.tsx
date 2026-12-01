@@ -86,7 +86,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
         <h1 className="text-2xl font-bold">{c.title}</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {c.switchText}{" "}
-          <Link to={switchHref} className="font-bold text-buy hover:underline">
+          <Link to={switchHref} className="inline-flex min-h-11 items-center font-bold text-buy hover:underline md:min-h-0">
             {c.switchLink}
           </Link>
         </p>

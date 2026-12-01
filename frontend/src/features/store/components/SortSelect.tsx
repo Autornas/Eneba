@@ -37,7 +37,7 @@ export function SortSelect({
         onChange={(e) => {
           if (isProductSort(e.target.value)) onChange(e.target.value);
         }}
-        className="cursor-pointer bg-transparent py-1 text-sm font-bold focus:outline-none [&>option]:bg-card"
+        className="min-h-11 cursor-pointer bg-transparent py-1 text-sm font-bold focus:outline-none md:min-h-0 [&>option]:bg-card"
       >
         {OPTIONS.filter((o) => searching || o.value !== "relevance").map((o) => (
           <option key={o.value} value={o.value}>

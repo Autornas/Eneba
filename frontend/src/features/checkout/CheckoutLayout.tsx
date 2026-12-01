@@ -13,7 +13,7 @@ export function CheckoutLayout() {
     <div className="flex min-h-screen flex-col">
       <header className="bg-subnav">
         <div className="mx-auto flex max-w-shell items-center gap-6 px-4 py-4 sm:gap-10">
-          <Link to="/" className="shrink-0 text-2xl font-extrabold tracking-tight" aria-label={`${BRAND_NAME} home`}>
+          <Link to="/" className="shrink-0 py-1.5 text-2xl font-extrabold tracking-tight" aria-label={`${BRAND_NAME} home`}>
             {BRAND_NAME}
             <span className="text-accent">.</span>
           </Link>
