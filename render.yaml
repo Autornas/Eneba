@@ -7,7 +7,9 @@ services:
     region: frankfurt # same region as the Neon database (aws-eu-central-1)
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /api/health
+    # /api/livez answers without touching the database. Render probes it every ~5 s; pointing
+    # that at /api/health (which queries Postgres) kept Neon awake 24/7 (free plan: 100 CU-h/month).
+    healthCheckPath: /api/livez
     envVars:
       - key: APP_ENV
         value: production

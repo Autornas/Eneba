@@ -16,7 +16,8 @@ type Config struct {
 	DBMaxConns  int32
 	SeedDemo    bool // load the demo catalog on startup (SEED_DEMO_DATA, default true)
 
-	// MAINTENANCE_INTERVAL_MIN: how often the housekeeping loop runs (default 15 minutes).
+	// MAINTENANCE_INTERVAL_MIN: how often the housekeeping loop runs (default 60 minutes: each
+	// run wakes the database, and Neon's free plan counts compute-hours; see README).
 	MaintenanceInterval time.Duration
 
 	// Auth
@@ -53,7 +54,7 @@ func Load() (Config, error) {
 	if cfg.AuthRatePerMin, err = envInt("AUTH_RATE_LIMIT_PER_MIN", 10, 1, 10000); err != nil {
 		return Config{}, err
 	}
-	minutes, err := envInt("MAINTENANCE_INTERVAL_MIN", 15, 1, 1440)
+	minutes, err := envInt("MAINTENANCE_INTERVAL_MIN", 60, 1, 1440)
 	if err != nil {
 		return Config{}, err
 	}

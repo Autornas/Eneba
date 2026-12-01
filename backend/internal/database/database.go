@@ -17,7 +17,10 @@ func Connect(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, er
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
 	}
 	cfg.MaxConns = maxConns
-	cfg.MaxConnIdleTime = 5 * time.Minute
+	// Close idle connections quickly, so a quiet API holds no open connections and Neon's
+	// compute can scale to zero (free plan: 100 compute-hours a month, suspends after 5 idle
+	// minutes). Reconnecting through Neon's pooler costs a few ms when traffic comes back.
+	cfg.MaxConnIdleTime = time.Minute
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

@@ -1,5 +1,13 @@
-// Package health exposes GET /api/health: liveness plus a real database round-trip.
-// Used by Render's health check, the keep-warm cron and the frontend status panel.
+// Package health exposes two endpoints:
+//
+//   - GET /api/livez: "the process is up". No database. Render's health check (every ~5 s) and
+//     the keep-warm cron use it, so they keep the Render instance awake WITHOUT waking Neon.
+//   - GET /api/health: liveness plus a real database round-trip, for the status page and humans.
+//
+// Why the split: Neon's free plan has 100 compute-hours a month and suspends after 5 idle
+// minutes. When Render's health check hit /api/health every 5 s, the database never idled and
+// would have run ~730 h a month. A liveness check also shouldn't depend on the database: if
+// Neon is down, restarting the API (what a failing health check makes Render do) won't help.
 package health
 
 import (
@@ -64,4 +72,15 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	resp.Database = db
 
 	httpx.WriteJSON(w, status, resp)
+}
+
+type liveResponse struct {
+	Status    string `json:"status"`
+	UptimeSec int64  `json:"uptime_sec"`
+}
+
+// Live answers GET /api/livez without touching the database.
+func (h *Handler) Live(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store") // a probe must reach the process, not a cache
+	httpx.WriteJSON(w, http.StatusOK, liveResponse{Status: "ok", UptimeSec: int64(time.Since(h.started).Seconds())})
 }
