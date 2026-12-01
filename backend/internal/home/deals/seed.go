@@ -27,27 +27,50 @@ var seedDeals = []struct {
 	{"stardew-valley-nintendo-switch-eshop-key-north-america", 138},
 }
 
-// Seed inserts the demo deals with staggered end times.
-//
-// Real deals end; demo deals should not leave the homepage empty a week after deploying.
-// So a seeded deal whose window has passed gets a fresh one on the next start (Render's free
-// tier restarts the service often). A deal that is still running is never touched, which
-// keeps the seed idempotent: running it twice in a row changes nothing.
-func Seed(ctx context.Context, db *pgxpool.Pool) error {
-	slugs := make([]string, len(seedDeals))
-	hours := make([]int32, len(seedDeals))
+func seedArrays() (slugs []string, hours []int32) {
+	slugs = make([]string, len(seedDeals))
+	hours = make([]int32, len(seedDeals))
 	for i, d := range seedDeals {
 		slugs[i], hours[i] = d.slug, d.hours
 	}
-	_, err := db.Exec(ctx, `
-		INSERT INTO deals.deals AS d (product_slug, position, starts_at, ends_at)
+	return slugs, hours
+}
+
+// Seed inserts the demo deals with staggered end times, then renews any that have ended.
+// Existing rows are never overwritten (ON CONFLICT DO NOTHING), so running it twice in a row
+// changes nothing.
+func Seed(ctx context.Context, db *pgxpool.Pool) error {
+	slugs, hours := seedArrays()
+	if _, err := db.Exec(ctx, `
+		INSERT INTO deals.deals (product_slug, position, starts_at, ends_at)
 		SELECT t.slug, t.ord::int, now(), now() + make_interval(hours => t.hours)
 		FROM unnest($1::text[], $2::int[]) WITH ORDINALITY AS t(slug, hours, ord)
-		ON CONFLICT (product_slug) DO UPDATE
-		    SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at
-		    WHERE d.ends_at <= now()`, slugs, hours)
-	if err != nil {
+		ON CONFLICT (product_slug) DO NOTHING`, slugs, hours); err != nil {
 		return fmt.Errorf("seed deals: %w", err)
 	}
-	return nil
+	_, err := RenewEndedDemoDeals(ctx, db)
+	return err
+}
+
+// RenewEndedDemoDeals gives every seeded demo deal whose window has passed a fresh window of
+// its original length, starting now. Returns how many were renewed.
+//
+// Real deals end; demo deals must not leave the homepage empty a week after deploying. This
+// runs at startup (via Seed) AND from the maintenance loop every few minutes, because with the
+// keep-warm ping the server can run for weeks without a restart.
+//
+// It only UPDATEs: running deals are untouched, and a demo deal deleted from the table on
+// purpose stays deleted (only Seed inserts, and only at startup). Non-demo deals are never
+// touched, since only the seed's own slugs are matched.
+func RenewEndedDemoDeals(ctx context.Context, db *pgxpool.Pool) (int64, error) {
+	slugs, hours := seedArrays()
+	tag, err := db.Exec(ctx, `
+		UPDATE deals.deals AS d
+		SET starts_at = now(), ends_at = now() + make_interval(hours => t.hours)
+		FROM unnest($1::text[], $2::int[]) AS t(slug, hours)
+		WHERE d.product_slug = t.slug AND d.ends_at <= now()`, slugs, hours)
+	if err != nil {
+		return 0, fmt.Errorf("renew ended demo deals: %w", err)
+	}
+	return tag.RowsAffected(), nil
 }
