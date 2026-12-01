@@ -19,9 +19,7 @@ export function ProductPage() {
   const { slug = "" } = useParams();
   const { data: product, isPending, error, refetch } = useQuery({
     queryKey: ["product", slug],
-    queryFn: () => getProduct(slug),
-    // A 404 won't fix itself: don't retry it (other errors use the default retries).
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 3,
+    queryFn: () => getProduct(slug), // a 404 is not retried (default rule: transient errors only)
   });
 
   useDocumentTitle(product ? `${product.name} | ${BRAND_NAME}` : undefined);

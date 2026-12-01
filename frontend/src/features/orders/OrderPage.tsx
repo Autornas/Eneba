@@ -20,7 +20,6 @@ export function OrderPage() {
     queryKey: ["orders", orderId],
     queryFn: () => getOrder(orderId),
     enabled: valid,
-    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2,
     // A pending order (parallel request still running) settles within seconds: poll until then.
     refetchInterval: (query) => (query.state.data && ["pending", "paid"].includes(query.state.data.status) ? 1500 : false),
   });

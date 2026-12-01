@@ -1,4 +1,5 @@
 import { Link, Outlet } from "react-router";
+import { WakeNotice } from "../../components/layout/WakeNotice";
 import { BRAND_NAME } from "../../lib/brand";
 
 /** Login/register pages: like Eneba's, a darker full page with only the wordmark, no store header. */
@@ -17,6 +18,7 @@ export function AuthLayout() {
       <footer className="px-6 py-4 text-center text-xs text-ink-muted">
         Internship assignment demo · not affiliated with Eneba · no real purchases
       </footer>
+      <WakeNotice />
     </div>
   );
 }

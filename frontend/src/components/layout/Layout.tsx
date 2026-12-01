@@ -4,6 +4,7 @@ import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { MobileMenu } from "./MobileMenu";
 import { SecondaryNav } from "./SecondaryNav";
+import { WakeNotice } from "./WakeNotice";
 
 /** App shell used on every page: header, secondary nav, page content, footer. */
 export function Layout() {
@@ -29,6 +30,7 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <WakeNotice />
     </div>
   );
 }

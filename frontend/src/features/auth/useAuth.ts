@@ -10,7 +10,7 @@ export const ME_KEY = ["auth", "me"] as const;
  */
 export function useAuth() {
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ME_KEY, queryFn: getMe, staleTime: 5 * 60_000, retry: 1 });
+  const me = useQuery({ queryKey: ME_KEY, queryFn: getMe, staleTime: 5 * 60_000 });
 
   const setUser = (user: User | null) => qc.setQueryData(ME_KEY, user);
 

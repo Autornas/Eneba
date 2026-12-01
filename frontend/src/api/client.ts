@@ -1,3 +1,5 @@
+import { wakeTracker } from "./wake";
+
 // Thin fetch wrapper. All requests go to the same origin under /api
 // (Vite proxy in dev, Vercel rewrite in prod), so cookies are first-party and no CORS is needed.
 
@@ -13,11 +15,22 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    credentials: "same-origin",
-    ...init,
-    headers: { Accept: "application/json", ...init?.headers },
-  });
+  // Report to the "Waking up the server…" tracker (api/wake.ts): slow requests and transient
+  // failures show the notice; any success hides it. Retries are decided elsewhere (resilience.ts).
+  const id = wakeTracker.begin();
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      credentials: "same-origin",
+      ...init,
+      headers: { Accept: "application/json", ...init?.headers },
+    });
+  } catch (err) {
+    // An abort (newer search, page left) says nothing about the server.
+    wakeTracker.end(id, err instanceof DOMException && err.name === "AbortError" ? "other" : "transient");
+    throw err;
+  }
+  wakeTracker.end(id, res.status === 502 || res.status === 503 || res.status === 504 ? "transient" : "ok");
 
   const isJson = res.headers.get("content-type")?.includes("application/json");
   const body: unknown = isJson ? await res.json() : await res.text();

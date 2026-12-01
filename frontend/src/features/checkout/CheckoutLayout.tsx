@@ -1,4 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router";
+import { WakeNotice } from "../../components/layout/WakeNotice";
 import { BRAND_NAME } from "../../lib/brand";
 import { CheckoutSteps } from "./CheckoutSteps";
 
@@ -25,6 +26,7 @@ export function CheckoutLayout() {
       <footer className="px-6 py-4 text-center text-xs text-ink-muted">
         Internship assignment demo · not affiliated with Eneba · no real purchases
       </footer>
+      <WakeNotice />
     </div>
   );
 }
