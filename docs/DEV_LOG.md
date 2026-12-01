@@ -270,3 +270,33 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 - After merging: check the live homepage. The first start replays the live site's earlier orders into bestsellers.
 - Categories tiles from the reference need genres in the catalog.
 - Optional: `s-maxage` + `stale-while-revalidate` at the CDN; a transactional outbox for sales events.
+
+## 2026-12-01 — Step 9 fix: maintenance loop (same PR #13)
+
+**Problem (found in review)**
+- Ended demo deals only got a new window on restart. With the keep-warm ping every 10 min, Render rarely restarts: all deals would end within ~6 days and "Deals of the day" would disappear.
+- Same for bestsellers: a lost notification was only repaired at the next start.
+
+**Done**
+- `internal/maintenance`: a `Loop` with an `Interval` and a list of `Task`s.
+  - `RunOnce` runs each task with a 1-minute deadline. Errors and panics are logged and the other tasks still run.
+  - `Run` ticks until its context is cancelled.
+- Started in `main` every `MAINTENANCE_INTERVAL_MIN` (default 15, in `.env.example`). On shutdown, `main` cancels the loop, shuts down HTTP and waits for the loop before closing the pool.
+- Tasks (`server.MaintenanceTasks`):
+  - release stale reservations;
+  - replay the last 24 h of fulfilled orders to bestsellers;
+  - renew ended demo deals, only with `SEED_DEMO_DATA`.
+- `deals.RenewEndedDemoDeals`: an update-only statement shared by the seed and the loop. Running, non-demo and deliberately deleted deals are left alone.
+- `FulfilmentListener.OrderFulfilled` now reports whether the event was new. `ReplayFulfilled` returns how many orders were actually repaired, so the loop only logs real repairs. The startup replay is no longer fatal.
+- Tests:
+  - 4 unit tests for the loop: failure isolation, panic recovery, deadline, cancel;
+  - `TestMaintenanceRun`: an ended deal is back after one run without a restart (and not with demo data off); running, deleted and non-demo deals are untouched; a lost sale is repaired once; a stale key is released.
+- Smoke test with the real binary and `MAINTENANCE_INTERVAL_MIN=1`: a deal ended in the local DB was renewed by the running server.
+
+**Key decisions**
+- A goroutine in the API rather than a scheduler. The free tier has no worker or cron service; a GitHub cron would need a protected trigger endpoint and runs late; the tasks are tiny and idempotent.
+- With several instances each would run the loop. That's correct, just duplicated work; an advisory lock is the next step then.
+- Renewal only UPDATEs, so a demo deal removed on purpose isn't re-inserted every 15 minutes.
+
+**Follow-ups**
+- Transactional outbox instead of the replay for production scale.

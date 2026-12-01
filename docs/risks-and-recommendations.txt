@@ -75,7 +75,13 @@ Status legend: [ ] todo   [~] partly done   [x] done
        the schema, own cmd/, contracts -> HTTP client / outbox + queue, layout = composition point).
    [x] Cache-Control: public, max-age=60 on all homepage endpoints (safe: same for every visitor,
        checkout re-checks price and stock). Next: s-maxage + stale-while-revalidate at the CDN.
-   [ ] Production: transactional outbox instead of the startup replay for bestseller events.
+   [x] Maintenance loop in the API process (internal/maintenance, every MAINTENANCE_INTERVAL_MIN,
+       default 15): release stale reservations, replay the last 24 h of fulfilled orders to
+       bestsellers, renew ended demo deals (SEED_DEMO_DATA only). Needed because the keep-warm
+       ping means Render rarely restarts: startup-only renewal let all deals end in ~6 days.
+       Errors/panics logged, never fatal; stops cleanly on shutdown. TestMaintenanceRun.
+   [ ] Production: transactional outbox instead of the periodic replay for bestseller events.
+   [ ] With more than one instance: advisory lock (or one scheduled job) so the loop runs once.
 
 7. TYPO-TOLERANT SEARCH (pg_trgm)
    Risk: Trigrams are weak for very short queries and partial words.
@@ -105,8 +111,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Idempotency-Key on POST /api/checkout: UNIQUE (user_id, key) + request hash (different
        cart -> 422); client keeps one key per attempt in sessionStorage. Tested incl. parallel.
    [x] Order state machine: pending -> paid -> fulfilled, or failed / expired (README).
-   [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup
-       and before each checkout (one CTE statement). Tested.
+   [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup,
+       before each checkout and every 15 min by the maintenance loop (one CTE statement). Tested.
    [ ] No refund path if a payment outlives its reservation (reported as 409 and logged).
 
 9. PAYMENT

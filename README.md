@@ -668,7 +668,8 @@ same key. The difference is what happens when a row is **already locked** by ano
   service returns the first one's order (202 while it's still paying, then 201).
 
 #### Expiry (reservations older than 15 minutes)
-A data-modifying CTE does it in one atomic statement, on **startup** and **before every checkout**:
+A data-modifying CTE does it in one atomic statement, on **startup**, **before every checkout**,
+and every 15 minutes from the [maintenance loop](#maintenance-loop-why-a-restart-is-not-enough):
 ```sql
 WITH expired AS (
     UPDATE orders SET status = 'expired', failure_reason = 'reservation expired', updated_at = now()
@@ -680,9 +681,9 @@ FROM order_items oi
 WHERE k.order_item_id = oi.id AND oi.order_id IN (SELECT id FROM expired) AND k.status = 'reserved'
 ```
 It uses the partial index `orders (created_at) WHERE status = 'pending'`, so it stays cheap however
-many old orders there are. Running it before each checkout (instead of a background job) means the
-free-tier instance needs no scheduler and a sleeping instance can't miss a run. A normal checkout
-takes under a second, so 15 minutes only ever catches dead ones.
+many old orders there are. Running it before each checkout means a buyer never waits on a
+dead reservation, even if the instance just woke up. The loop also frees keys when nobody is
+buying. A normal checkout takes under a second, so 15 minutes only ever catches dead ones.
 
 #### Why order items copy the product name, seller name and price
 An order is a **record of what happened**, like a receipt. The catalog keeps changing: prices
@@ -912,24 +913,85 @@ How the chosen option works ([`orders/events.go`](backend/internal/orders/events
   product. A repeated event therefore never counts twice.
 - **A failed listener never fails a checkout.** The buyer has paid and has the keys, so the error
   is only logged.
-- **Lost events are replayed on startup.** If the process dies between the commit and the
-  notification, the event is lost. So at startup, orders re-sends every order fulfilled in the
-  last 30 days (`ReplayFulfilled`). The idempotent counter ignores the ones it has seen. The same
-  replay backfills orders placed before this block existed. On the first deploy, that means
-  the live site's earlier test purchases.
+- **Lost events are replayed.** If the database hiccups or the process dies between the commit
+  and the notification, the event is lost. `ReplayFulfilled` re-sends fulfilled orders, and the
+  idempotent counter ignores the ones it has already seen. It runs in two places:
+  - every 15 minutes from the [maintenance loop](#maintenance-loop-why-a-restart-is-not-enough),
+    looking back 24 hours. A lost sale is repaired within one interval, without a restart.
+  - at startup, looking back 30 days, for a long outage. This also backfills orders placed before
+    the block existed; on the first deploy, that means the live site's earlier test purchases.
+  Listeners report whether a delivery was new, so the log line "maintenance … changed N" appears
+  only when something was actually repaired.
 - **Baseline.** `baseline_units` is seeded demo history, so a fresh database doesn't show an empty
   row. Real sales go into `units_sold`, and the rank is `baseline_units + units_sold`. The
   numbers are close together on purpose: one or two purchases visibly move a product.
 
 **Trade-offs.**
 - The ranking is *eventually* consistent. On a normal checkout it is up to date before the HTTP
-  response returns. After a crash, it catches up at the next start.
-- A production system would replace the startup replay with a **transactional outbox**: the
-  event row is written in the fulfilment transaction itself, so it can't be lost.
+  response returns. After a lost notification it catches up within one loop interval (15 min).
+- A production system would replace the replay with a **transactional outbox**: the event row is
+  written in the fulfilment transaction itself, so it can't be lost, and a relay delivers it
+  within seconds instead of minutes. The replay scans the last day of orders every run. That is
+  fine at demo scale; at real volume the outbox is cheaper too.
 - The test `TestBestsellers` buys two keys through the real router and checks:
   - the product overtakes the one above it;
   - a declined payment counts nothing;
   - a full replay adds nothing.
+
+#### Maintenance loop: why a restart is not enough
+
+Some homepage data must be repaired over time:
+- seeded demo deals end after 6 to 138 hours;
+- a lost bestseller notification needs a replay;
+- dead checkouts hold reserved keys.
+
+The first version did all of this only at startup, assuming Render's free tier restarts often.
+It doesn't: the keep-warm cron pings `/api/health` every 10 minutes, so the service can run for
+weeks. All deals would have ended within about 6 days and the "Deals of the day" block would
+have disappeared.
+
+So [`internal/maintenance`](backend/internal/maintenance/maintenance.go) runs a small loop inside
+the API process, started from `main`:
+- **Interval:** every `MAINTENANCE_INTERVAL_MIN` (default 15). The first run happens one interval
+  after startup, because startup already does the same work.
+- **Tasks** ([`server.MaintenanceTasks`](backend/internal/server/maintenance.go)), all idempotent:
+  1. release stale reservations: the expiry sweep above;
+  2. replay fulfilled orders from the last 24 hours to the listeners (bestsellers);
+  3. renew ended demo deals, only when `SEED_DEMO_DATA` is on.
+     [`deals.RenewEndedDemoDeals`](backend/internal/home/deals/seed.go) is the statement the seed
+     uses too. It only `UPDATE`s seeded slugs whose window has passed, giving each a fresh window
+     of its original length. Running deals, non-demo deals and demo deals deleted on purpose are
+     left alone.
+- **It never crashes the server.**
+  - Each task gets a one-minute deadline.
+  - An error or a panic is logged, and the other tasks still run.
+  - A task logs only when it changed something.
+- **Clean shutdown.** On SIGTERM, `main` cancels the loop's context, which stops a running query.
+  It then shuts down the HTTP server and waits for the loop to return before closing the database
+  pool.
+
+Why a goroutine and not a scheduler:
+- The free tier has no paid cron or worker service.
+- A GitHub Actions cron could call an endpoint, but that would be a public trigger to protect,
+  and GitHub delays scheduled runs.
+- The jobs are a few small statements every 15 minutes; in-process is the simplest thing that is
+  correct.
+- With several instances, each would run the loop. That is still correct, because every task is
+  idempotent and the row updates are atomic; only the work is duplicated. At that point a single
+  scheduled job, or a Postgres advisory lock around `RunOnce`, would be the next step.
+
+Testing: `Loop.Interval` is a field and `RunOnce` runs the task list once, so tests don't wait
+for timers.
+- [`maintenance_test.go`](backend/internal/maintenance/maintenance_test.go): a failing or
+  panicking task doesn't stop the others; every task gets a deadline; `Run` ticks and stops on
+  cancel; nothing starts after shutdown has begun.
+- `TestMaintenanceRun` in [`home_test.go`](backend/internal/home/home_test.go) runs the
+  production task list once against a real database:
+  - an ended demo deal is back on `/api/home/deals` without a restart; with demo data off it
+    is not;
+  - running, deleted and non-demo deals are untouched;
+  - a sale whose notification was "lost" is counted again, and only once;
+  - a stale reservation's key is available again.
 
 #### Caching: `Cache-Control: public, max-age=60`
 
@@ -989,6 +1051,8 @@ stale-while-revalidate=300` (one API hit per minute per edge) and an ETag.
   - shortcuts: order and links;
   - deals: 12 running, in stock; sold-out and ended deals are hidden; re-seeding renews only
     ended demo deals;
+  - maintenance: one run renews an ended demo deal (not with demo data off), leaves running,
+    deleted and non-demo deals alone, repairs a lost sale once, releases a stale reservation;
   - gift cards: order, kinds, unknown slug ignored;
   - bestsellers: baseline ranking, a purchase changes the ranking, a declined payment and a replay
     don't;
