@@ -301,6 +301,40 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Transactional outbox instead of the replay for production scale.
 
+## 2026-12-01 — Homepage blocks live check
+
+**Done**
+- Merged PR #13 (homepage blocks + maintenance loop) after all 6 CI checks passed. The new instance started at 12:28:39Z, about 2 minutes after the merge. Before the merge, live `/api/home` was 404.
+- Through the Vercel origin (`https://eneba-tau.vercel.app`), every endpoint answers 200 with `Cache-Control: public, max-age=60`:
+
+  | Endpoint | Content |
+  |---|---|
+  | `/api/home` | 5 blocks in order: banners, shortcuts, deals, bestsellers, gift-cards |
+  | `/api/home/banners` | hero `winter-sale` + 3 side banners (gift-cards, nintendo, subscriptions) |
+  | `/api/home/shortcuts` | 11 items |
+  | `/api/home/deals` | 12 items, all in stock; the first ends 18:28:39Z (6 h after startup, as seeded) |
+  | `/api/home/bestsellers` | 12 items, #1 GTA V (PC), #2 Elden Ring (PC), #3 Minecraft (Xbox) |
+  | `/api/home/gift-cards` | 6 items |
+
+- In the browser at 1440 px, all 5 sections render, with no section loading or in error and no horizontal scroll.
+- Render startup log (12:28:39Z, in order):
+  - `catalog` seeded (88 products, 1996 available keys);
+  - `stale reservations released` keys 0;
+  - `fulfilled orders replayed to listeners` newly_recorded 1;
+  - `maintenance loop started` interval 15m0s, tasks 3;
+  - `listening` :10000, production.
+
+**Order #2 in Bestsellers**
+- The live purchase from the checkout check (order #2: 1 key of `hades-nintendo-switch-eshop-key-europe`) was placed before the bestsellers block existed. The startup replay counted it: `newly_recorded: 1`, and order #2 is the only fulfilled live order (order #1 was declined).
+- It is not visible in the row. That product has no seeded baseline, so it has 1 unit, while the seeded top 12 have 22 to 48 units. That is expected, not a failure.
+- I didn't query Neon directly; the log line is the evidence.
+
+**Not checked live**
+- A maintenance run itself (the first is due at 12:43:39Z). It was covered locally with `MAINTENANCE_INTERVAL_MIN=1` and by `TestMaintenanceRun`.
+
+**Follow-ups**
+- None new. Open from step 9: transactional outbox for production scale; Categories tiles need genres.
+
 ## 2026-12-01 — Step 10: search suggestions in the header
 
 **Done**
