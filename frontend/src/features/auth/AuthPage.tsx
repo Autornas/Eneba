@@ -5,6 +5,7 @@ import { cx } from "../../lib/cx";
 import { safeNext } from "../../lib/safeNext";
 import { useAuth } from "./useAuth";
 import { emailError, passwordError } from "./validation";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 type Mode = "login" | "register";
 
@@ -44,6 +45,7 @@ const copy: Record<Mode, { title: string; greeting: ReactNode; submit: string; s
  * panel-coloured card on the right. After success we go to `next` (sanitised, see safeNext).
  */
 export function AuthPage({ mode }: { mode: Mode }) {
+  useDocumentTitle(mode === "login" ? "Sign in" : "Create account");
   const c = copy[mode];
   const [params] = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -84,7 +86,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
         <h1 className="text-2xl font-bold">{c.title}</h1>
         <p className="mt-1 text-sm text-ink-soft">
           {c.switchText}{" "}
-          <Link to={switchHref} className="font-bold text-buy hover:underline">
+          <Link to={switchHref} className="inline-flex min-h-11 items-center font-bold text-buy hover:underline md:min-h-0">
             {c.switchLink}
           </Link>
         </p>
@@ -124,7 +126,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             {mutation.isPending ? "Please wait…" : c.submit}
           </button>
         </form>
-        <p className="mt-6 text-xs text-ink-muted">
+        <p className="mt-6 text-xs text-ink-soft">
           Demo shop: no real purchases. Your password is stored only as a bcrypt hash.
         </p>
       </div>

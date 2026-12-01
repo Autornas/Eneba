@@ -53,7 +53,7 @@ export function PriceFilter({ minCents, maxCents, onApply }: Props) {
   };
 
   const box = cx(
-    "h-9 w-full min-w-0 rounded-control border bg-raised px-2.5 text-sm tabular-nums placeholder:text-ink-placeholder focus:border-accent focus:outline-none",
+    "h-11 w-full min-w-0 rounded-control border bg-raised px-2.5 md:h-9 text-sm tabular-nums placeholder:text-ink-placeholder focus:border-accent focus:outline-none",
     error ? "border-region-local" : "border-transparent",
   );
 

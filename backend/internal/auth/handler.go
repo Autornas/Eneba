@@ -31,7 +31,7 @@ func (h *Handler) Register(r chi.Router) {
 		r.With(h.limiter.Middleware(h.trustedHops)).Post("/register", h.register)
 		r.With(h.limiter.Middleware(h.trustedHops)).Post("/login", h.login)
 		r.Post("/logout", h.logout)
-		r.With(RequireAuth).Get("/me", h.me)
+		r.Get("/me", h.me) // 200 for everyone: {"user": null} when signed out
 	})
 }
 
@@ -85,9 +85,19 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// me answers "who is signed in?". Being signed out is a normal answer, not an error, so it is a
+// 200 with "user": null rather than a 401: every first visit asks, and a 401 there showed up as
+// a red network error in the browser console (and in Lighthouse's best-practices audit).
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
-	u, _ := UserFrom(r.Context()) // RequireAuth guarantees it's there
-	httpx.WriteJSON(w, http.StatusOK, userResponse{User: u})
+	res := meResponse{}
+	if u, ok := UserFrom(r.Context()); ok {
+		res.User = &u
+	}
+	httpx.WriteJSON(w, http.StatusOK, res)
+}
+
+type meResponse struct {
+	User *User `json:"user"` // null when signed out
 }
 
 // setCookie: HttpOnly (JavaScript can't read it, so XSS can't steal it), Secure (HTTPS only;

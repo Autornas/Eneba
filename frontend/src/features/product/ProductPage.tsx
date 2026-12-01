@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { getProduct, type ProductDetail } from "../../api/catalog";
 import { Breadcrumbs } from "../../components/ui/Breadcrumbs";
 import { Button, ButtonLink } from "../../components/ui/Button";
-import { BRAND_NAME } from "../../lib/brand";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
+import { NotFoundPage } from "../system/NotFoundPage";
 import { cx } from "../../lib/cx";
 import { AlsoLike } from "./components/AlsoLike";
 import { BuyBox } from "./components/BuyBox";
@@ -19,15 +19,15 @@ export function ProductPage() {
   const { slug = "" } = useParams();
   const { data: product, isPending, error, refetch } = useQuery({
     queryKey: ["product", slug],
-    queryFn: () => getProduct(slug),
-    // A 404 won't fix itself: don't retry it (other errors use the default retries).
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 3,
+    queryFn: () => getProduct(slug), // a 404 is not retried (default rule: transient errors only)
   });
 
-  useDocumentTitle(product ? `${product.name} | ${BRAND_NAME}` : undefined);
+  // On a 404, ProductNotFound sets the title (a parent's effect would run after the child's).
+  const notFound = error instanceof ApiError && error.status === 404;
+  useDocumentTitle(product?.name ?? (error && !notFound ? "Couldn't load product" : undefined));
 
   if (isPending) return <ProductSkeleton />;
-  if (error instanceof ApiError && error.status === 404) return <ProductNotFound slug={slug} />;
+  if (notFound) return <ProductNotFound slug={slug} />;
   if (error) {
     return (
       <div role="alert" className="mx-auto max-w-shell px-4 py-16 text-center">
@@ -109,42 +109,34 @@ function ProductView({ product }: { product: ProductDetail }) {
   );
 }
 
-/** Sets document.title while mounted and restores the previous title afterwards. */
-function useDocumentTitle(title: string | undefined) {
-  useEffect(() => {
-    if (!title) return;
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      document.title = previous;
-    };
-  }, [title]);
-}
-
 function ProductNotFound({ slug }: { slug: string }) {
-  useDocumentTitle(`Product not found | ${BRAND_NAME}`);
   return (
-    <div className="mx-auto max-w-shell px-4 py-20 text-center">
-      <p className="text-6xl font-extrabold text-buy">404</p>
-      <h1 className="mt-2 text-section font-bold">Product not found</h1>
-      <p className="mt-2 text-sm text-ink-muted">
-        There is no product <code className="text-ink-soft">{slug}</code>. It may have been removed, or the link is wrong.
-      </p>
-      <div className="mt-6 flex justify-center gap-3">
-        <ButtonLink to="/store" variant="filled">
-          Browse the store
-        </ButtonLink>
-        <ButtonLink to={`/store?q=${encodeURIComponent(slug.replace(/-/g, " ").slice(0, 60))}`} variant="outlined">
-          Search for it
-        </ButtonLink>
-      </div>
-    </div>
+    <NotFoundPage
+      title="Product not found"
+      message={
+        <>
+          There is no product <code className="text-ink-soft">{slug}</code>. It may have been removed, or the link is wrong.
+        </>
+      }
+      actions={
+        <>
+          <ButtonLink to="/store" className="min-h-11">
+            Browse the store
+          </ButtonLink>
+          <ButtonLink to={`/store?q=${encodeURIComponent(slug.replace(/-/g, " ").slice(0, 60))}`} variant="outlined" className="min-h-11">
+            Search for it
+          </ButtonLink>
+        </>
+      }
+    />
   );
 }
 
 function ProductSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading product" className="mx-auto max-w-shell animate-pulse px-4 py-5 motion-reduce:animate-none">
+    // min-h-screen: the footer starts below the fold, so it doesn't jump down when the (taller)
+    // product arrives (Lighthouse measured a 0.29 layout shift on desktop before this).
+    <div aria-busy="true" aria-label="Loading product" className="mx-auto min-h-screen max-w-shell animate-pulse px-4 py-5 motion-reduce:animate-none">
       <div className="h-3 w-64 rounded-control bg-chip" />
       <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex gap-5">

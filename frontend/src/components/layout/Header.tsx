@@ -21,13 +21,13 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
         <button
           type="button"
           onClick={onOpenMenu}
-          className="-ml-1 p-1 text-ink md:hidden"
+          className="-ml-2.5 flex size-11 items-center justify-center text-ink md:hidden"
           aria-label="Open menu"
         >
           <MenuIcon size={24} />
         </button>
 
-        <Link to="/" className="text-2xl font-extrabold tracking-tight md:text-[1.75rem]" aria-label={`${BRAND_NAME} home`}>
+        <Link to="/" className="py-1.5 text-2xl font-extrabold tracking-tight md:text-[1.75rem]" aria-label={`${BRAND_NAME} home`}>
           {BRAND_NAME}
           <span className="text-accent">.</span>
         </Link>
@@ -39,11 +39,11 @@ export function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           English <span className="px-1 text-ink-muted">|</span> EUR
         </span>
 
-        <nav aria-label="Account" className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
-          <Link to="/" className="p-1 hover:text-accent" aria-label="Wishlist">
+        <nav aria-label="Account" className="-mr-2 ml-auto flex shrink-0 items-center md:mr-0 md:ml-0 md:gap-1">
+          <Link to="/" className="flex size-11 items-center justify-center hover:text-accent" aria-label="Wishlist">
             <HeartIcon size={22} />
           </Link>
-          <Link to="/cart" className="relative p-1 hover:text-accent" aria-label={count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"}>
+          <Link to="/cart" className="relative flex size-11 items-center justify-center hover:text-accent" aria-label={count > 0 ? `Cart, ${count} item${count === 1 ? "" : "s"}` : "Cart"}>
             <CartIcon size={22} />
             {count > 0 && (
               <span

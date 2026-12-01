@@ -7,7 +7,9 @@ import { ButtonLink } from "../../components/ui/Button";
 import { cx } from "../../lib/cx";
 import { formatCents } from "../../lib/money";
 import { CheckoutSteps } from "../checkout/CheckoutSteps";
+import { NotFoundPage } from "../system/NotFoundPage";
 import { STATUS_LABEL, STATUS_TONE, formatOrderDate } from "./orderFormat";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /** /orders/:id — one order with its items and, once fulfilled, the bought keys with Copy buttons. */
 export function OrderPage() {
@@ -20,20 +22,26 @@ export function OrderPage() {
     queryKey: ["orders", orderId],
     queryFn: () => getOrder(orderId),
     enabled: valid,
-    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2,
     // A pending order (parallel request still running) settles within seconds: poll until then.
     refetchInterval: (query) => (query.state.data && ["pending", "paid"].includes(query.state.data.status) ? 1500 : false),
   });
 
-  if (!valid || (q.error instanceof ApiError && q.error.status === 404)) {
+  const notFound = !valid || (q.error instanceof ApiError && q.error.status === 404);
+  // Not on a 404: NotFoundPage sets its own title, and a parent's effect would run after it.
+  useDocumentTitle(notFound ? undefined : `Order #${orderId}`);
+
+  if (notFound) {
     // Someone else's order is "not found" too: the API doesn't reveal that it exists.
     return (
-      <div className="mx-auto flex max-w-shell flex-col items-center gap-4 px-4 py-16 text-center">
-        <h1 className="text-section font-bold">Order not found</h1>
-        <ButtonLink to="/orders" variant="outlined">
-          My orders
-        </ButtonLink>
-      </div>
+      <NotFoundPage
+        title="Order not found"
+        message="There's no order with this number in your account."
+        actions={
+          <ButtonLink to="/orders" className="min-h-11">
+            My orders
+          </ButtonLink>
+        }
+      />
     );
   }
   if (q.isError) {
@@ -56,7 +64,7 @@ export function OrderPage() {
         </div>
       )}
       <nav className="mb-2 text-xs text-ink-muted">
-        <Link to="/orders" className="hover:underline">
+        <Link to="/orders" className="inline-flex min-h-11 items-center hover:underline md:min-h-0">
           My orders
         </Link>{" "}
         / Order #{o.id}
@@ -112,7 +120,7 @@ function ItemCard({ item, fulfilled }: { item: OrderItem; fulfilled: boolean }) 
       <div className="flex gap-4">
         <img src={`/api/covers/${item.product_slug}.svg`} alt="" width={54} height={72} className="h-[72px] w-[54px] shrink-0 object-cover" />
         <div className="min-w-0 flex-1">
-          <Link to={`/product/${item.product_slug}`} className="line-clamp-2 text-sm font-bold hover:underline">
+          <Link to={`/product/${item.product_slug}`} className="line-clamp-2 py-0.5 text-sm font-bold hover:underline">
             {item.product_name}
           </Link>
           <p className="text-xs text-ink-soft">Sold by {item.seller_name}</p>
@@ -152,7 +160,7 @@ function KeyRow({ code }: { code: string }) {
   return (
     <li className="flex items-center gap-2 bg-raised p-2 pl-3">
       <code className="min-w-0 flex-1 truncate font-mono text-sm font-bold tracking-wider select-all">{code}</code>
-      <button type="button" onClick={() => void copy()} className="shrink-0 rounded-control bg-buy px-3 py-1 text-xs font-bold text-card hover:brightness-95">
+      <button type="button" onClick={() => void copy()} className="min-h-11 shrink-0 rounded-control bg-buy px-3 py-1 text-xs font-bold text-card hover:brightness-95 md:min-h-0">
         {state === "copied" ? "Copied ✓" : state === "failed" ? "Select & copy" : "Copy"}
       </button>
       <span className="sr-only" aria-live="polite">

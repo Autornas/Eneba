@@ -394,3 +394,38 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 
 **Also**
 - Committed the hand-off session's chat log (`2026-11-30_36e04479.md`, scanned for personal data). `docs/ai-logs/README.md` now explains that it is a fork of `9db1d6fc`, so its history up to the fork repeats the main log.
+
+## 2026-12-01 — Step 11: polish (cold API, errors, mobile, accessibility, headers)
+
+**Note from step 10:** PR #17 fixed the search dropdown thumbnails (lazy `<img>` never loaded). It was merged and confirmed live: covers that were never requested before are now fetched and shown.
+
+**Done**
+- Cold API:
+  - a "Waking up the server…" notice after 3 s or a 502/503/504/network error, until the next success;
+  - GETs retry only on those errors (1-2-4 s, 3×); POSTs never retry; mutations `retry: false`;
+  - checked by patching `fetch` (a 5 s response; 503, 503, success).
+- `GET /api/auth/me` → 200 `{"user": null}` when signed out (was 401, a console error on every first visit). Go tests updated.
+- Error pages:
+  - one 404 page (route, product, order);
+  - a route error page with *Try again* inside each layout (pathless child route with its own `errorElement`);
+  - a dev-only `/dev/crash`.
+- Footer: payment-brand strip removed; a clear demo-shop / test-payments-only / not-affiliated notice.
+- `document.title` on every page; SVG favicon, meta description, `robots.txt`, Open Graph card (own artwork, 800×420).
+- Mobile pass at 375 px, measured by a script on every page (signed in, signed out, menu and filter drawer open): before, every page had controls under 44 px; after, none, and no horizontal scroll anywhere. Desktop unchanged.
+- Accessibility: contrast tokens lightened to AA; `ink-soft` on the panel colour; store heading order; product skeleton without layout shift; desktop checkbox spacing.
+- Lighthouse 12.8 (headless Chrome, production build): accessibility, best practices and SEO 100 on home/store/product, mobile and desktop; performance 95–100 (product desktop was 86).
+- Security headers in `vercel.json`: nosniff, referrer policy, XFO DENY + CSP `frame-ancestors 'none'`, Permissions-Policy; full CSP as Report-Only, with zero violations locally. `vite preview` reads the same headers.
+- Local end-to-end on the new code with a fresh test account: register → typo search → product → cart → declined → success → key → My orders → sign out.
+- Tests: 9 new Vitest tests (retry rules, wake tracker), 174 total; Go auth tests adjusted for `/me`.
+
+**Key decisions**
+- Retries live in one place (the TanStack Query default), not in the fetch client, so nothing is retried twice and POSTs can't be retried by accident.
+- CSP Report-Only first: a wrong enforced CSP blanks the page for visitors; report-only shows the violations without breaking anything.
+- Lighthouse via a one-off `npx lighthouse@12` (the user agreed), not added to `package.json`.
+- Tap targets: 44 px below `md` only, so the desktop keeps Eneba's density.
+
+**Not done yet**
+- The live end-to-end check (item 9) needs the merge; it then needs a real registration on the production site, which the user does.
+
+**Follow-ups**
+- Enforce the CSP after watching the live console; optional `report-to` endpoint.

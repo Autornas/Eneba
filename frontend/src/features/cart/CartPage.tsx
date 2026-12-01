@@ -4,6 +4,7 @@ import { ButtonLink } from "../../components/ui/Button";
 import { formatCents } from "../../lib/money";
 import { MAX_QUANTITY_PER_OFFER, type CartItem } from "./cartReducer";
 import { useCartLines } from "./useCartLines";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /**
  * Step 1 of checkout. Shows the localStorage cart with CURRENT prices and stock from the API;
@@ -11,6 +12,7 @@ import { useCartLines } from "./useCartLines";
  * removed. Signed-out buyers who press Checkout go through /login and come back to /checkout.
  */
 export function CartPage() {
+  useDocumentTitle("Cart");
   const { lines, loading, subtotal, keyCount, hasUnavailable, dispatch } = useCartLines();
 
   return (
@@ -100,20 +102,20 @@ function CartRow({
       {product.image_url && <img src={product.image_url} alt="" width={72} height={96} className="h-24 w-[72px] shrink-0 object-cover" />}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-xs text-ink-soft">{offer ? <>Sold by <span className="font-bold text-ink">{offer.seller.name}</span></> : "This offer no longer exists"}</p>
-        <Link to={`/product/${product.slug}`} className="line-clamp-2 text-sm font-bold hover:underline">
+        <Link to={`/product/${product.slug}`} className="line-clamp-2 py-0.5 text-sm font-bold hover:underline">
           {product.name}
         </Link>
         <p className="text-xs text-ink-muted">Digital product · key delivered instantly</p>
         {!available && <p className="text-xs font-bold text-region-local">Not available any more</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-        <button type="button" onClick={onRemove} className="text-xs font-bold text-buy hover:underline">
+        <button type="button" onClick={onRemove} className="-mr-2 -mt-3 min-h-11 px-2 text-xs font-bold text-buy hover:underline md:mt-0 md:mr-0 md:min-h-0 md:px-0">
           Remove
         </button>
         <div className="flex items-center gap-3">
           {available && offer && (
             <div className="flex items-center gap-1" role="group" aria-label="Quantity">
-              <button type="button" onClick={() => onQuantity(item.quantity - 1)} className="size-7 font-bold hover:bg-ink/10" aria-label="Decrease quantity">
+              <button type="button" onClick={() => onQuantity(item.quantity - 1)} className="size-11 font-bold hover:bg-ink/10 md:size-7" aria-label="Decrease quantity">
                 −
               </button>
               <span className="w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">
@@ -123,7 +125,7 @@ function CartRow({
                 type="button"
                 onClick={() => onQuantity(item.quantity + 1)}
                 disabled={item.quantity >= Math.min(offer.stock, MAX_QUANTITY_PER_OFFER)}
-                className="size-7 font-bold hover:bg-ink/10 disabled:opacity-40"
+                className="size-11 font-bold hover:bg-ink/10 disabled:opacity-40 md:size-7"
                 aria-label="Increase quantity"
               >
                 +

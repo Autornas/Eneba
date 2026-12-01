@@ -11,7 +11,8 @@ export function OfferPrice({ offer, retailCents, size = "lg" }: { offer: Offer; 
   return (
     <div className={size === "lg" ? "" : "text-right"}>
       {discount > 0 && (
-        <p className="text-meta text-ink-muted">
+        // ink-soft, not ink-muted: this sits on the panel colour in the buy box (contrast 5.9 vs 3.7).
+        <p className="text-meta text-ink-soft">
           <s>{formatCents(retailCents)}</s> <span className="font-bold text-lime">{formatDiscount(discount)}</span>
         </p>
       )}

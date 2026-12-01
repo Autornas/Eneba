@@ -94,7 +94,7 @@ func TestAuthFlow(t *testing.T) {
 			t.Fatalf("logout: %d, cookie %+v (want deletion)", out.status, out.cookie)
 		}
 		// The old cookie value is now useless: the session row is gone server-side.
-		if me := do(t, api, http.MethodGet, "/api/auth/me", "", reg.cookie, ""); me.status != http.StatusUnauthorized {
+		if me := do(t, api, http.MethodGet, "/api/auth/me", "", reg.cookie, ""); !signedOut(me) {
 			t.Fatalf("me after logout: %d %s", me.status, me.body)
 		}
 	})
@@ -184,7 +184,7 @@ func TestAuthFlow(t *testing.T) {
 		                             WHERE user_id = (SELECT id FROM users WHERE email = 'old@example.com')`); err != nil {
 			t.Fatal(err)
 		}
-		if me := do(t, api, http.MethodGet, "/api/auth/me", "", c, ""); me.status != http.StatusUnauthorized {
+		if me := do(t, api, http.MethodGet, "/api/auth/me", "", c, ""); !signedOut(me) {
 			t.Fatalf("expired session: %d %s", me.status, me.body)
 		}
 		post(t, api, "/api/auth/login", creds("old@example.com", "password123"), nil)
@@ -199,8 +199,8 @@ func TestAuthFlow(t *testing.T) {
 
 	t.Run("garbage cookie is treated as signed out", func(t *testing.T) {
 		me := do(t, api, http.MethodGet, "/api/auth/me", "", &http.Cookie{Name: auth.CookieName, Value: "forged"}, "")
-		if me.status != http.StatusUnauthorized {
-			t.Errorf("forged cookie: %d", me.status)
+		if !signedOut(me) {
+			t.Errorf("forged cookie: %d %s", me.status, me.body)
 		}
 	})
 
@@ -247,7 +247,12 @@ func TestAuthRateLimit(t *testing.T) {
 		t.Errorf("spoofed X-Forwarded-For bypassed the limit: %d", rec.Code)
 	}
 	// /me isn't rate limited.
-	if r := do(t, api, http.MethodGet, "/api/auth/me", "", nil, ""); r.status != http.StatusUnauthorized {
-		t.Errorf("me: %d", r.status)
+	if r := do(t, api, http.MethodGet, "/api/auth/me", "", nil, ""); !signedOut(r) {
+		t.Errorf("me: %d %s", r.status, r.body)
 	}
+}
+
+// signedOut: GET /api/auth/me answered "nobody is signed in" (200 with a null user).
+func signedOut(c call) bool {
+	return c.status == http.StatusOK && strings.Contains(c.body, `"user":null`)
 }

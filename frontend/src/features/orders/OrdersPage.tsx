@@ -5,9 +5,11 @@ import { ButtonLink } from "../../components/ui/Button";
 import { cx } from "../../lib/cx";
 import { formatCents } from "../../lib/money";
 import { STATUS_LABEL, STATUS_TONE, formatOrderDate } from "./orderFormat";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 /** /orders: the signed-in user's orders, newest first; each row opens the order (and its keys). */
 export function OrdersPage() {
+  useDocumentTitle("My orders");
   const q = useQuery({ queryKey: ["orders"], queryFn: listOrders });
 
   return (

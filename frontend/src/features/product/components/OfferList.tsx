@@ -18,7 +18,7 @@ function OfferRow({ offer, retailCents, onBuy }: { offer: Offer; retailCents: nu
         onClick={() => onBuy(offer)}
         disabled={!offer.in_stock}
         aria-label={`Buy from ${offer.seller.name}`}
-        className="h-9 shrink-0 rounded-control border border-ink px-4 text-sm font-bold hover:bg-ink/10 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        className="h-11 shrink-0 rounded-control border border-ink px-4 md:h-9 text-sm font-bold hover:bg-ink/10 disabled:cursor-not-allowed disabled:hover:bg-transparent"
       >
         {offer.in_stock ? "Buy" : "Sold out"}
       </button>

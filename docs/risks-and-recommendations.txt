@@ -13,10 +13,12 @@ Status legend: [ ] todo   [~] partly done   [x] done
        Note: GitHub may delay scheduled runs, so a gap > 15 min (= a cold start) can still happen.
    [x] Skeleton loaders: ProductCardSkeleton with the card's exact box sizes (store, product
        page); every homepage block has its own skeleton sized like its content.
-   [~] Error state says "The API may be waking up (free hosting sleeps)" with a Try again button.
-       Still to do: show that hint while loading if a request takes > ~5 s.
-   [~] TanStack Query retries failed requests 3x with backoff (~7 s) before the error state;
-       no dedicated 502/504 handling in the API client yet.
+   [x] Error state says "The API may be waking up (free hosting sleeps)" with a Try again button,
+       and a "Waking up the server…" notice appears when any request takes > 3 s or just failed
+       with 502/503/504/network error, until the next success (api/wake.ts, step 11).
+   [x] Retries: GETs only, only on network errors and 502/503/504, 3 retries at 1-2-4 s
+       (api/resilience.ts, TanStack Query default). Never POSTs: login/register aren't
+       idempotent; checkout is, but the buyer decides (same Idempotency-Key on a manual retry).
 
 2. COOKIES / CORS ACROSS DOMAINS
    Risk: vercel.app and onrender.com are on the Public Suffix List -> cross-site.
@@ -146,7 +148,10 @@ Status legend: [ ] todo   [~] partly done   [x] done
 12. LOOK & FEEL vs IMPERSONATION / COPYRIGHT
    Risk: Copying Eneba's logo, game box art or store/payment logos into a public site.
    [x] Own text wordmark (src/lib/brand.ts), generated SVG covers, generic platform icons,
-       payment methods as text, "not affiliated with Eneba" in the footer.
+       "not affiliated with Eneba" in the footer.
+   [x] Footer payment-brand strip (VISA, Mastercard, PayPal…) removed in step 11: it suggested
+       real card payments. Replaced by a clear "Demo shop: simulated test payments only" notice.
+   [x] Own favicon (k.), meta description, Open Graph card (our keymart. artwork only).
    [x] Free font (Montserrat, SIL OFL) self-hosted with its license in frontend/public/fonts.
    [x] Cover caching: was 1 day (stale designs stayed visible). Now ETag (hash of the SVG) +
        max-age=600: browsers revalidate with cheap 304s and pick up changes within 10 minutes.
@@ -178,7 +183,7 @@ NICE-TO-HAVE TOOLING
    [x] Editions linked via products.edition_group (migration 00003, seed backfill, tested).
    [ ] Cart is client-only: no merge with a server cart after sign-in yet (auth step).
    [x] Checkout button is real (step 8).
-   [ ] Cart, checkout and order pages have no document.title of their own.
+   [x] Every page sets document.title ("Cart | keymart.", "Order #5 | keymart.", …), step 11.
    [ ] No component/E2E tests for the product page (only unit + API tests).
 
 15. AUTHENTICATION
@@ -197,3 +202,22 @@ NICE-TO-HAVE TOOLING
    [ ] No email verification or password reset (out of scope for the demo).
    [ ] Duplicate-email 409 reveals that an account exists (accepted sign-up UX trade-off).
    [ ] No "sign out everywhere" / session list UI (easy: DELETE FROM sessions WHERE user_id = $1).
+
+16. POLISH: ERRORS, MOBILE, ACCESSIBILITY, HEADERS (step 11)
+   [x] One 404 page for unknown routes, unknown product slugs and orders that don't exist or
+       belong to someone else; a route error page with "Try again" inside the layout.
+   [x] Mobile pass at 375 px: no horizontal scroll on any page; every control >= 44x44 px
+       (audited with a script on every page, signed in and out, menu and filter drawer open).
+   [x] Accessibility: visible focus everywhere, labelled controls, decorative images alt="",
+       heading order fixed, contrast tokens lightened to WCAG AA (region pink, placeholder).
+   [x] Lighthouse (12.8, headless Chrome, production build): accessibility, best practices and
+       SEO 100 on home/store/product, mobile and desktop; performance 95-100.
+   [x] GET /api/auth/me answers 200 {"user": null} when signed out (was 401 = a console error
+       on every first visit). robots.txt added (the SPA rewrite served index.html for it).
+   [x] Security headers in vercel.json: nosniff, strict-origin-when-cross-origin, X-Frame-Options
+       DENY + CSP frame-ancestors 'none' (enforced), Permissions-Policy.
+   [~] Full Content-Security-Policy shipped as Report-Only: zero violations on every page of the
+       production build locally. Next: watch the live console, then enforce; add a report-to
+       endpoint if reports should be collected.
+   [ ] Live end-to-end check after merge (register -> typo search -> product -> cart ->
+       declined -> success -> key in My orders -> logout). Done locally on the new code.

@@ -29,7 +29,6 @@ export function BlockFrame<T>({ block, band, skeleton, isEmpty, compact, childre
   const q = useQuery({
     queryKey: blockQueryKey(block),
     queryFn: () => getBlock<T>(block.endpoint),
-    retry: 1, // one quiet retry (a cold API), then show the error with its own button
   });
 
   if (q.isSuccess && isEmpty?.(q.data)) return null;

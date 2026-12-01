@@ -38,16 +38,16 @@ export function CheckboxFilter({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Search ${label.toLowerCase()}`}
-            className="h-9 min-w-0 flex-1 bg-transparent text-sm placeholder:text-ink-placeholder focus:outline-none"
+            className="h-11 min-w-0 flex-1 bg-transparent text-sm placeholder:text-ink-placeholder focus:outline-none md:h-9"
           />
           <SearchIcon size={16} className="shrink-0 text-ink-soft" />
         </div>
       )}
-      <ul className="space-y-2.5">
+      <ul className="md:space-y-1">
         {visible.map((o) => (
           <li key={o.slug}>
             {/* The whole row is the label, so the text and count are clickable too. */}
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm md:min-h-7">
               <input
                 type="checkbox"
                 checked={selected.includes(o.slug)}

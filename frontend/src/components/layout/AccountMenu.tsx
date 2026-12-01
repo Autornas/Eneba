@@ -32,7 +32,7 @@ export function AccountMenu() {
   }, [open]);
 
   if (isLoading) {
-    return <span className="inline-block size-7" aria-hidden="true" />; // reserve space, no flicker
+    return <span className="inline-block size-11" aria-hidden="true" />; // reserve space, no flicker
   }
 
   if (!user) {
@@ -41,7 +41,7 @@ export function AccountMenu() {
     return (
       <Link
         to={keepPlace ? loginHref(here) : "/login"}
-        className="flex items-center gap-1.5 p-1 text-xs font-semibold hover:text-accent"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-1 text-xs font-semibold hover:text-accent"
         aria-label="Sign in or register"
       >
         <UserIcon size={22} />
@@ -60,7 +60,7 @@ export function AccountMenu() {
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 p-1 text-xs font-semibold hover:text-accent"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-1 text-xs font-semibold hover:text-accent"
       >
         <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[11px] font-extrabold text-card uppercase">
           {user.email.charAt(0)}

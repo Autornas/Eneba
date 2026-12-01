@@ -22,14 +22,14 @@ export function MobileMenu({ open, onClose }: { open: boolean; onClose: () => vo
             {BRAND_NAME}
             <span className="text-accent">.</span>
           </span>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close menu" className="p-1">
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close menu" className="-mr-2.5 flex size-11 items-center justify-center">
             <CloseIcon />
           </button>
         </div>
         <ul className="flex-1 overflow-y-auto">
           {links.map((l) => (
             <li key={l.to}>
-              <Link to={l.to} onClick={onClose} className="flex items-center justify-between px-4 py-3 text-nav font-semibold hover:bg-page">
+              <Link to={l.to} onClick={onClose} className="flex min-h-12 items-center justify-between px-4 py-3 text-nav font-semibold hover:bg-page">
                 {l.label}
                 <ChevronRightIcon size={16} className="text-ink-muted" />
               </Link>
