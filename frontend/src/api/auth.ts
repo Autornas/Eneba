@@ -7,10 +7,12 @@ export type User = { id: number; email: string; created_at: string };
 type UserResponse = { user: User };
 
 /** The signed-in user, or null when signed out (401 is an expected answer, not an error). */
+/** The signed-in user, or null. The API answers 200 {"user": null} when signed out. */
 export async function getMe(): Promise<User | null> {
   try {
-    return (await api<UserResponse>("/auth/me")).user;
+    return (await api<{ user: User | null }>("/auth/me")).user;
   } catch (err) {
+    // An older API answered 401 for "signed out" (until the backend deploy catches up).
     if (err instanceof ApiError && err.status === 401) return null;
     throw err;
   }
