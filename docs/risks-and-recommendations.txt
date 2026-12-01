@@ -88,15 +88,22 @@ Status legend: [ ] todo   [~] partly done   [x] done
 8. DIGITAL KEY DELIVERY CONCURRENCY
    Risk: Two simultaneous buyers receive the same key, or a double-click charges twice.
    Do:
-   [~] Schema ready: keys.status CHECK (available/reserved/sold), keys(offer_id, status) index,
-       stock derived from available keys (no counter to drift). Planned: order_items.key_id UNIQUE.
-   [ ] Reserve keys in one transaction: SELECT ... FOR UPDATE SKIP LOCKED LIMIT n.
-   [ ] Idempotency key on POST /api/checkout.
-   [ ] Order state machine: pending -> paid -> fulfilled (or failed/cancelled).
+   [x] Schema: keys.status CHECK (available/reserved/sold), keys(offer_id, status) index, stock
+       derived from available keys; keys.order_item_id links a key to the one item that bought it,
+       with CHECKs (available => unlinked, reserved => linked). Migration 00005.
+   [x] Reserve keys in one transaction: SELECT ... FOR UPDATE SKIP LOCKED LIMIT n; short -> roll
+       back + 409 with what is left. Tested: 1 key, 10 concurrent buyers -> 1 order, 9 x 409.
+   [x] Idempotency-Key on POST /api/checkout: UNIQUE (user_id, key) + request hash (different
+       cart -> 422); client keeps one key per attempt in sessionStorage. Tested incl. parallel.
+   [x] Order state machine: pending -> paid -> fulfilled, or failed / expired (README).
+   [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup
+       and before each checkout (one CTE statement). Tested.
+   [ ] No refund path if a payment outlives its reservation (reported as 409 and logged).
 
 9. PAYMENT
    Risk: Stripe test mode adds webhooks + signature verification + more time.
-   [ ] PaymentProvider interface with a simulated implementation (success / fail card numbers).
+   [x] PaymentProvider interface with a simulated implementation. No card fields at all: two
+       labelled options "Test payment - succeeds / - declined" (public demo, README explains).
    [ ] Optional later: Stripe test-mode implementation behind the same interface.
 
 10. SCOPE vs 7-DAY DEADLINE
@@ -144,14 +151,15 @@ NICE-TO-HAVE TOOLING
 14. PRODUCT PAGE + CLIENT CART
    Risk: prices/stock in the cart go stale or get tampered with; editions can't be linked because
          every platform/region edition is its own product.
-   [x] Cart stores offer id + slug + quantity only; /cart shows live prices; checkout will
-       re-check price and stock on the server (to build).
+   [x] Cart stores offer id + slug + quantity only; /cart shows live prices; checkout
+       re-checks price and stock on the server (tested: a changed price is used).
    [x] Quantity capped by stock and 10/offer; localStorage parsed defensively (tested).
    [x] Vanished / sold-out cart lines stay visible as "Not available any more" (bug found in
        testing: they used to be deleted silently).
    [x] Editions linked via products.edition_group (migration 00003, seed backfill, tested).
    [ ] Cart is client-only: no merge with a server cart after sign-in yet (auth step).
-   [ ] /cart page itself has no document.title; checkout button is a placeholder.
+   [x] Checkout button is real (step 8).
+   [ ] Cart, checkout and order pages have no document.title of their own.
    [ ] No component/E2E tests for the product page (only unit + API tests).
 
 15. AUTHENTICATION
