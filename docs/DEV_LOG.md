@@ -183,3 +183,19 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Live check after merge: register on eneba-tau.vercel.app, reload, still signed in; rate limit not bypassable with a forged XFF.
 - Checkout and orders (step 8) use `RequireAuth`.
+
+## 2026-12-01 — Auth live check and proxy hop count
+
+**Done**
+- Merged PR #8 (auth). Render deployed `e4e6049`; `/api/auth/me` through Vercel answered 401.
+- Live cookie check: the user registered and signed in in the browser pane (I don't enter passwords on the production site). I verified from the page: `/me` 200, still 200 after a reload, `document.cookie` doesn't contain the session (HttpOnly), and after Sign out `/me` is 401.
+- PR #9 added a temporary log of the **number** of `X-Forwarded-For` entries on `GET /api/filters` (no addresses). Read in Render's log view: 4 entries through Vercel, still 4 with forged entries (Vercel overwrites the header), 3 straight to Render, 4 there with one forged entry.
+- Removed the log line and set `TRUSTED_PROXY_HOPS=4` (was 2: it picked a proxy's address, so all visitors shared one rate-limit bucket).
+
+**Key decisions**
+- Measure the proxy chain instead of assuming it; log counts only.
+- Documented, not fixed: direct calls to the Render URL can forge their bucket.
+
+**Follow-ups**
+- Confirm Render applied `TRUSTED_PROXY_HOPS=4` (Blueprint sync, or set it in the dashboard).
+- Optional: only accept API traffic through Vercel (shared secret header).

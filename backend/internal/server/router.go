@@ -33,7 +33,6 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(httpx.RequestLogger(d.Logger)) // logs method/path/status only: never cookies or bodies
 	r.Use(middleware.Recoverer)
-	r.Use(xffCount(d.Logger, d.TrustedProxyHops)) // TEMPORARY, see xffcount.go
 
 	healthH := health.NewHandler(d.DB)
 	coverH := catalog.NewCoverHandler(d.DB)

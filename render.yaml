@@ -22,6 +22,6 @@ services:
       - key: BCRYPT_COST
         value: "10" # ~0.55 s per hash at 0.1 CPU (measured); see README Authentication
       - key: TRUSTED_PROXY_HOPS
-        value: "2" # browser -> Vercel rewrite -> Render load balancer -> app
+        value: "4" # measured: requests via Vercel reach the app with 4 X-Forwarded-For entries (client first)
       - key: AUTH_RATE_LIMIT_PER_MIN
         value: "10"
