@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { useParams } from "react-router";
 import { ApiError } from "../../api/client";
 import { getProduct, type ProductDetail } from "../../api/catalog";
 import { Breadcrumbs } from "../../components/ui/Breadcrumbs";
 import { Button, ButtonLink } from "../../components/ui/Button";
-import { BRAND_NAME } from "../../lib/brand";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
+import { NotFoundPage } from "../system/NotFoundPage";
 import { cx } from "../../lib/cx";
 import { AlsoLike } from "./components/AlsoLike";
 import { BuyBox } from "./components/BuyBox";
@@ -22,7 +22,7 @@ export function ProductPage() {
     queryFn: () => getProduct(slug), // a 404 is not retried (default rule: transient errors only)
   });
 
-  useDocumentTitle(product ? `${product.name} | ${BRAND_NAME}` : undefined);
+  useDocumentTitle(product?.name ?? (error ? "Product" : undefined));
 
   if (isPending) return <ProductSkeleton />;
   if (error instanceof ApiError && error.status === 404) return <ProductNotFound slug={slug} />;
@@ -107,36 +107,26 @@ function ProductView({ product }: { product: ProductDetail }) {
   );
 }
 
-/** Sets document.title while mounted and restores the previous title afterwards. */
-function useDocumentTitle(title: string | undefined) {
-  useEffect(() => {
-    if (!title) return;
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      document.title = previous;
-    };
-  }, [title]);
-}
-
 function ProductNotFound({ slug }: { slug: string }) {
-  useDocumentTitle(`Product not found | ${BRAND_NAME}`);
   return (
-    <div className="mx-auto max-w-shell px-4 py-20 text-center">
-      <p className="text-6xl font-extrabold text-buy">404</p>
-      <h1 className="mt-2 text-section font-bold">Product not found</h1>
-      <p className="mt-2 text-sm text-ink-muted">
-        There is no product <code className="text-ink-soft">{slug}</code>. It may have been removed, or the link is wrong.
-      </p>
-      <div className="mt-6 flex justify-center gap-3">
-        <ButtonLink to="/store" variant="filled">
-          Browse the store
-        </ButtonLink>
-        <ButtonLink to={`/store?q=${encodeURIComponent(slug.replace(/-/g, " ").slice(0, 60))}`} variant="outlined">
-          Search for it
-        </ButtonLink>
-      </div>
-    </div>
+    <NotFoundPage
+      title="Product not found"
+      message={
+        <>
+          There is no product <code className="text-ink-soft">{slug}</code>. It may have been removed, or the link is wrong.
+        </>
+      }
+      actions={
+        <>
+          <ButtonLink to="/store" className="min-h-11">
+            Browse the store
+          </ButtonLink>
+          <ButtonLink to={`/store?q=${encodeURIComponent(slug.replace(/-/g, " ").slice(0, 60))}`} variant="outlined" className="min-h-11">
+            Search for it
+          </ButtonLink>
+        </>
+      }
+    />
   );
 }
 

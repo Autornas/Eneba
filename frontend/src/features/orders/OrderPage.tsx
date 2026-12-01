@@ -7,6 +7,7 @@ import { ButtonLink } from "../../components/ui/Button";
 import { cx } from "../../lib/cx";
 import { formatCents } from "../../lib/money";
 import { CheckoutSteps } from "../checkout/CheckoutSteps";
+import { NotFoundPage } from "../system/NotFoundPage";
 import { STATUS_LABEL, STATUS_TONE, formatOrderDate } from "./orderFormat";
 
 /** /orders/:id — one order with its items and, once fulfilled, the bought keys with Copy buttons. */
@@ -27,12 +28,15 @@ export function OrderPage() {
   if (!valid || (q.error instanceof ApiError && q.error.status === 404)) {
     // Someone else's order is "not found" too: the API doesn't reveal that it exists.
     return (
-      <div className="mx-auto flex max-w-shell flex-col items-center gap-4 px-4 py-16 text-center">
-        <h1 className="text-section font-bold">Order not found</h1>
-        <ButtonLink to="/orders" variant="outlined">
-          My orders
-        </ButtonLink>
-      </div>
+      <NotFoundPage
+        title="Order not found"
+        message="There's no order with this number in your account."
+        actions={
+          <ButtonLink to="/orders" className="min-h-11">
+            My orders
+          </ButtonLink>
+        }
+      />
     );
   }
   if (q.isError) {
