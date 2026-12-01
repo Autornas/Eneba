@@ -199,3 +199,26 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Confirm Render applied `TRUSTED_PROXY_HOPS=4` (Blueprint sync, or set it in the dashboard).
 - Optional: only accept API traffic through Vercel (shared secret header).
+
+## 2026-12-01 — Step 8: checkout, orders, key delivery
+
+**Done**
+- Merged PR #10. On Render: `TRUSTED_PROXY_HOPS` is `4` (only that value revealed), `/api/health` ok after the redeploy.
+- Migration `00005`: `orders` (status, total, `(user_id, idempotency_key)` unique, request hash, failure reason, timestamps), `order_items` (quantity, unit price, product/seller names copied), `keys.order_item_id` with CHECKs tying key status to the link.
+- `POST /api/checkout`: validate → release stale reservations → transaction 1 (idempotency check, prices from the DB, pending order, `FOR UPDATE SKIP LOCKED` per offer, 409 with shortages and full rollback) → simulated payment outside any transaction → transaction 2 (fulfilled + keys sold, or failed + keys released). Replays return the original order; another cart with the same key → 422.
+- `GET /api/orders`, `GET /api/orders/{id}` (other users' orders → 404). Stale reservations (> 15 min) are expired on startup and before each checkout.
+- Frontend: cart with stepper and flagged unavailable lines; `/checkout` like the reference with two labelled test payments (no card fields) and "Pay €X"; one Idempotency-Key per attempt in `sessionStorage`; success → `/orders/:id` with keys and Copy; declined/409/expired messages; `/orders` list.
+- Tests: 14 Go integration tests (10 concurrent buyers for 1 key, idempotency incl. parallel double click, decline, expiry, expiry during payment, DB prices, order privacy, validation); 9 new Vitest tests (140 total).
+- Browser-checked locally with a throwaway local account: signed-out checkout → login → back; declined → cart kept; success → keys shown, cart cleared, in My orders; sold-out line blocks checkout; a key taken by "another buyer" → 409 and cart lowered; a triple click → one order; no horizontal scroll at 375 px. Screenshots in `docs/design/implementation/checkout-*.jpg`.
+
+**Key decisions**
+- `SKIP LOCKED` instead of plain `FOR UPDATE`: buyers of one offer don't queue, and no false "out of stock" from `LIMIT` re-checks.
+- Payment outside the transaction; the `reserved` state holds the keys meanwhile. The rest of the request is detached from the client's context so closing the tab can't leave it half done.
+- Expiry sweep runs inline (startup + before each checkout), not as a background job: nothing to schedule on the free tier.
+- 404 instead of 403 for someone else's order; keys only for fulfilled orders, only to the owner.
+- Names and prices copied into order items: an order is a receipt and must not change with the catalog.
+
+**Follow-ups**
+- No refund path when a payment outlives its reservation (409 + log only).
+- The footer's payment-brand strip (VISA, Mastercard, …) may read as "cards accepted"; consider removing it.
+- Live check on eneba-tau.vercel.app after merge (the user signs in; I check the purchase from the page).

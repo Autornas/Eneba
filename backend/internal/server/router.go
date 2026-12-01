@@ -14,6 +14,7 @@ import (
 	"github.com/Autornas/Eneba/backend/internal/catalog"
 	"github.com/Autornas/Eneba/backend/internal/health"
 	"github.com/Autornas/Eneba/backend/internal/httpx"
+	"github.com/Autornas/Eneba/backend/internal/orders"
 )
 
 type Deps struct {
@@ -24,6 +25,8 @@ type Deps struct {
 	BcryptCost       int
 	TrustedProxyHops int
 	AuthRatePerMin   int
+
+	Payments orders.PaymentProvider // nil -> simulated test payments
 }
 
 func NewRouter(d Deps) http.Handler {
@@ -39,6 +42,11 @@ func NewRouter(d Deps) http.Handler {
 	catalogH := catalog.NewHandler(catalog.NewService(catalog.NewStore(d.DB)))
 	authSvc := auth.NewService(auth.NewStore(d.DB), auth.NewHasher(d.BcryptCost))
 	authH := auth.NewHandler(authSvc, d.CookieSecure, httpx.NewRateLimiter(d.AuthRatePerMin, time.Minute), d.TrustedProxyHops)
+	payments := d.Payments
+	if payments == nil {
+		payments = orders.SimulatedProvider{Delay: 400 * time.Millisecond}
+	}
+	ordersH := orders.NewHandler(orders.NewService(d.DB, payments))
 
 	r.Route("/api", func(r chi.Router) {
 		r.Use(httpx.RequireJSON)      // CSRF: mutating requests must be application/json (415 otherwise)
@@ -48,9 +56,7 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/covers/{slug}.svg", coverH.Get)
 		catalogH.Register(r)
 		authH.Register(r)
-
-		// Protected feature routes come with their steps, e.g.:
-		// r.With(auth.RequireAuth).Mount("/orders", orders.Routes(...))
+		ordersH.Register(r) // POST /checkout, GET /orders, GET /orders/{id}: all behind RequireAuth
 	})
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {

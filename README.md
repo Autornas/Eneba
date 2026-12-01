@@ -3,9 +3,10 @@
 An Eneba-style digital-key marketplace: store with filters, homepage blocks, typo-tolerant search,
 product page with seller offers, checkout with key delivery, and authentication.
 
-> Status: **authentication**. Catalog schema, demo seed (88 products), the catalog API, the
-> Eneba-style shell, the store, the product page with offers and editions, a client cart, and
-> register / sign in / sign out with server-side sessions are in place. Checkout comes next.
+> Status: **checkout**. Catalog schema, demo seed (88 products), the catalog API, the Eneba-style
+> shell, the store, the product page with offers and editions, a client cart, register / sign in /
+> sign out with server-side sessions, and checkout (safe key reservation, simulated payment, key
+> delivery, order history) are in place. Homepage blocks come next.
 
 **Live:** https://eneba-tau.vercel.app · API health: https://eneba-tau.vercel.app/api/health
 (The API runs on Render's free tier; if it was asleep, the first request can take up to a minute.)
@@ -88,7 +89,7 @@ erDiagram
     users     ||--o{ orders   : "places"
     orders    ||--|{ order_items : "contains"
     offers    ||--o{ order_items : "is bought as"
-    keys      ||--o| order_items : "is delivered by"
+    order_items ||--|{ keys   : "delivers"
     home_blocks ||--o{ banners : "shows"
 
     platforms { smallint id PK
@@ -118,7 +119,8 @@ erDiagram
     keys { bigint id PK
         bigint offer_id FK
         text code UK
-        text status "available | reserved | sold" }
+        text status "available | reserved | sold"
+        bigint order_item_id FK "set while reserved/sold" }
     users { bigint id PK
         text email UK
         text password_hash }
@@ -127,14 +129,18 @@ erDiagram
         timestamptz expires_at }
     orders { bigint id PK
         bigint user_id FK
-        text status "pending | paid | fulfilled | failed"
+        text status "pending | paid | fulfilled | failed | expired"
         bigint total_cents
-        text idempotency_key "UK with user_id" }
+        uuid idempotency_key "UK with user_id"
+        bytea request_hash "SHA-256 of the cart"
+        text failure_reason }
     order_items { bigint id PK
         bigint order_id FK
-        bigint offer_id FK
-        bigint key_id FK "UK"
-        bigint price_cents "price at purchase" }
+        bigint offer_id FK "UK with order_id"
+        int quantity "1-10"
+        bigint unit_price_cents "price at purchase"
+        text product_name "copied at purchase"
+        text seller_name "copied at purchase" }
     home_blocks { int id PK
         text slug UK
         text type "banner | product_rail"
@@ -152,9 +158,10 @@ erDiagram
 Built so far:
 - the catalog tables (top half), in [`00002_catalog.sql`](backend/db/migrations/00002_catalog.sql)
   and [`00003_product_edition_group.sql`](backend/db/migrations/00003_product_edition_group.sql);
-- `users` and `sessions`, in [`00004_auth.sql`](backend/db/migrations/00004_auth.sql).
+- `users` and `sessions`, in [`00004_auth.sql`](backend/db/migrations/00004_auth.sql);
+- `orders`, `order_items` and `keys.order_item_id`, in [`00005_orders.sql`](backend/db/migrations/00005_orders.sql).
 
-Orders and homepage blocks arrive with their features.
+Homepage blocks arrive with their feature.
 
 | Relationship | Meaning |
 |---|---|
@@ -165,9 +172,9 @@ Orders and homepage blocks arrive with their features.
 | offers → keys | An offer's stock is its keys; each key belongs to exactly one offer. |
 | users → sessions | A signed-in browser holds one session; a user can have several (devices). |
 | users → orders | A user places many orders; checkout and order history require sign-in. |
-| orders → order_items | An order has one or more items, one per delivered key. |
+| orders → order_items | An order has one or more items, one per offer bought (with a quantity). |
 | offers → order_items | Each item records which offer (seller + product) was bought, at what price. |
-| keys → order_items | A key is delivered by at most one order item (`UNIQUE key_id`), so it can never be sold twice. |
+| order_items → keys | An item owns exactly `quantity` keys. A key points to at most one item (`keys.order_item_id`), so it can never be sold twice. |
 | home_blocks → banners | A banner block shows its slides; the other blocks compute content from catalog/orders data. |
 
 **Key decisions**
@@ -242,6 +249,9 @@ All endpoints are under `/api`, return JSON, and use prices in integer cents. Er
 | `POST /api/auth/login` | Sign in | → 200, or 401 `invalid email or password`, 429 when rate-limited |
 | `POST /api/auth/logout` | Sign out (deletes the session, clears the cookie) | → 204 |
 | `GET /api/auth/me` | The signed-in user | → 200 `{"user":{…}}` or 401 |
+| `POST /api/checkout` | Buy the cart (sign-in + `Idempotency-Key` header) | `{"items":[{"offer_id":54,"quantity":1}],"payment":"success"}` → 201, 402, 409, 422 |
+| `GET /api/orders` | My orders, newest first | → 200 `{"orders":[…]}` |
+| `GET /api/orders/{id}` | One of my orders with its items and keys | → 200, or 404 (also for someone else's order) |
 
 All `POST`/`PUT`/`PATCH`/`DELETE` requests must be `Content-Type: application/json` (415 otherwise),
 which is part of the CSRF protection described under *Authentication*.
@@ -373,6 +383,9 @@ avoids a request and a history entry on every keystroke.
 - More frontend tests: the cart reducer (add, stock and per-offer limits, remove, corrupt or
   tampered `localStorage`), and `discountPercent`, which must give exactly the API's numbers.
 - Cover layout tests (Go): every line of long and pathological titles fits inside the margins.
+- Checkout integration tests (Go, real Postgres): 10 concurrent buyers for 1 key, idempotent
+  replays and double clicks, declined payments, expired reservations, prices from the database,
+  and order privacy. See *Checkout → Tests*. Vitest covers the Idempotency-Key handling.
 
 ### Product page
 - **Layout like the reference.**
@@ -506,15 +519,15 @@ session table again.
 
   Vitest covers `safeNext` (21 cases) and the form validation.
 
-### Cart (client side, for now)
+### Cart (client side)
 - **Storage.** [`cartReducer.ts`](frontend/src/features/cart/cartReducer.ts) is a pure reducer, and
   the cart is saved in `localStorage` as `{offerId, productSlug, quantity}`. Other open tabs stay in
   sync through the `storage` event.
 - **It stores offer ids, not prices.**
   - Prices and stock change: a seller reprices, or another buyer takes the last key.
   - `localStorage` is editable by the user.
-  - So `/cart` always shows live prices and stock from the API, and checkout will recompute the
-    total and reserve keys on the server. A stored price would be stale at best and a tampering
+  - So `/cart` always shows live prices and stock from the API, and checkout recomputes the
+    total and reserves keys on the server. A stored price would be stale at best and a tampering
     vector at worst.
 - **Limits.** Quantity is capped by the offer's stock and by 10 per offer. The cart page also lowers
   quantities when live stock has dropped.
@@ -523,6 +536,223 @@ session table again.
 - **Untrusted storage.** Bad JSON, a wrong shape, invalid ids, slugs or quantities, and duplicates
   are all dropped or merged without throwing, and storage being unavailable (private mode) just
   means an in-memory cart.
+
+### Checkout
+Code: [`backend/internal/orders`](backend/internal/orders) (handler → service → store),
+schema: [`00005_orders.sql`](backend/db/migrations/00005_orders.sql), UI:
+[`features/checkout`](frontend/src/features/checkout) and [`features/orders`](frontend/src/features/orders).
+Screenshots: [`checkout-1-cart`](docs/design/implementation/checkout-1-cart.jpg),
+[`checkout-2-payment`](docs/design/implementation/checkout-2-payment.jpg),
+[`checkout-3-keys`](docs/design/implementation/checkout-3-keys.jpg),
+[`checkout-4-orders`](docs/design/implementation/checkout-4-orders.jpg),
+[`checkout-declined`](docs/design/implementation/checkout-declined.jpg),
+[`checkout-out-of-stock`](docs/design/implementation/checkout-out-of-stock.jpg)
+(references: `Screenshot 2026-12-01 011953.png` and `012007.png`).
+
+#### Order state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: transaction 1 — order + items created, keys reserved
+    pending --> paid: payment approved (transaction 2)
+    paid --> fulfilled: keys sold, same transaction 2
+    pending --> failed: payment declined — keys back on sale
+    pending --> expired: still pending after 15 min — keys back on sale
+    fulfilled --> [*]
+    failed --> [*]
+    expired --> [*]
+```
+
+| State | Keys of the order | Meaning |
+|---|---|---|
+| `pending` | `reserved`, linked to the order's items | Keys are held for this buyer while the payment runs. |
+| `paid` | `reserved` | Payment approved. Only visible inside transaction 2, which moves straight on to `fulfilled`. It is a separate state so a future asynchronous fulfilment (e.g. a supplier API) fits without schema changes. |
+| `fulfilled` | `sold` | Keys delivered; they are shown on the order page. |
+| `failed` | back to `available`, unlinked | Payment declined; `failure_reason` says why. |
+| `expired` | back to `available`, unlinked | The checkout never finished (server died, payment timed out). |
+
+Every transition is an `UPDATE … WHERE status = 'pending'`, so a state only moves forward and two
+actors (the payment result and the expiry sweep) can't both win. The database enforces the rest:
+`failure_reason` is set exactly for `failed`/`expired` (CHECK), an `available` key has no order item
+and a `reserved` key always has one (CHECKs on `keys`).
+
+#### `POST /api/checkout`, step by step
+Request: `{"items":[{"offer_id":54,"quantity":1}],"payment":"success"|"decline"}`, signed in, with
+header `Idempotency-Key: <UUID>` that the client makes per attempt.
+
+0. **Validate** (400): the key is a UUID; 1–20 lines; quantity 1–10; no offer twice; payment is one
+   of the two test values. Unknown JSON fields are rejected, so a client that sends a price gets a
+   400 instead of having it silently ignored. Lines are sorted by offer id (see "lock order" below).
+   A SHA-256 of the normalised request (sorted lines + payment) is the request fingerprint.
+1. **Release stale reservations** (see *Expiry*), so keys from dead checkouts are available again.
+2. **Transaction 1 — reserve.**
+   - **Idempotency check:** an order with this `(user_id, idempotency_key)` exists → same fingerprint:
+     return that order (no new order, no second payment); different fingerprint: 422.
+   - **Prices come from the database:** `SELECT price_cents, product name, seller name FROM offers
+     JOIN products JOIN sellers WHERE id = ANY($ids)`. The client never sends prices; the total is
+     `Σ price × quantity` computed in Go with integers. Unknown offer → 400.
+   - **Insert the order** (`pending`, total, key, fingerprint). The unique index on
+     `(user_id, idempotency_key)` makes a parallel request with the same key wait here and then
+     fail with a unique violation; it then returns the winner's order instead (see *Idempotency*).
+   - **Reserve keys, per offer** — the core query:
+     ```sql
+     SELECT id FROM keys            -- only the key ids; codes are never loaded at this point
+     WHERE offer_id = $1            -- this seller's keys for this product
+       AND status = 'available'     -- not reserved by another checkout, not sold
+     ORDER BY id                    -- deterministic: oldest keys first
+     LIMIT $2                       -- as many as the buyer asked for, no more
+     FOR UPDATE SKIP LOCKED         -- lock the rows we take; skip rows other checkouts hold
+     ```
+     If any offer returns fewer rows than requested, the function returns an error, which
+     **rolls back the whole transaction** (the order row too) and answers **409** with
+     `{"shortages":[{"offer_id":13,"requested":2,"available":1}]}` — how many keys could be
+     reserved right now. Nothing is left half-reserved.
+   - **Insert the items and link the keys:** one `order_items` row per offer (quantity, unit price
+     and names copied), then `UPDATE keys SET status='reserved', order_item_id=$item WHERE id = ANY($ids)`.
+   - **Commit.** The row locks are released; the keys are now `reserved`, so no other checkout's
+     `WHERE status = 'available'` will match them.
+3. **Payment, outside any transaction.** `PaymentProvider.Charge(ctx, {order, amount, method})`.
+   A real provider is a slow network call (hundreds of ms to seconds, sometimes a timeout). Inside a
+   transaction it would hold row locks and a pooled connection for that whole time, blocking other
+   buyers and exhausting the pool (we run with 5 connections on Render). The reservation from step 2
+   is what keeps the keys ours meanwhile — that's what the `reserved` state is for.
+   The demo uses `SimulatedProvider`: a 400 ms delay, then approved or declined as the buyer chose.
+   From here on the request context is detached (`context.WithoutCancel` + 30 s timeout): if the
+   buyer closes the tab, the purchase still finishes instead of stopping between "charged" and
+   "recorded".
+4. **Transaction 2 — finish.**
+   - Approved: `UPDATE orders SET status='paid' WHERE id=$1 AND status='pending'`, keys
+     `reserved → sold`, then `status='fulfilled'` — all or nothing.
+   - Declined: order `failed` with the reason, keys back to `available` with `order_item_id = NULL`.
+   - If the order is no longer `pending` (the sweep expired it because payment took > 15 min), no
+     keys are delivered and the API answers 409. A real shop would refund here; this is logged.
+5. **Response**, derived from the order's state so a replay gets the same answer: `fulfilled` → 201,
+   `failed` → 402 (`{"error":"payment declined","order":…}`), `expired` → 409, still `pending` (a
+   parallel request with the same key is mid-payment) → 202. A replay also has the header
+   `Idempotent-Replayed: true`.
+
+#### `SKIP LOCKED` vs plain `FOR UPDATE`
+Both lock the selected rows until the transaction ends, so two transactions can never reserve the
+same key. The difference is what happens when a row is **already locked** by another checkout:
+- **`FOR UPDATE` waits.** Ten buyers of the same offer all try to lock the same first key
+  (`ORDER BY id LIMIT 1`). Buyer 1 gets it; buyers 2–10 queue behind buyer 1's whole transaction.
+  When buyer 1 commits, Postgres re-checks the row for buyer 2, sees `status = 'reserved'`, and
+  drops it — buyer 2's `LIMIT 1` then returns **zero rows** even if the offer has 50 more free keys
+  (the LIMIT was applied before the wait). So plain `FOR UPDATE` serialises all buyers of an offer
+  and can report false "out of stock".
+- **`SKIP LOCKED` skips.** Buyer 2 simply doesn't see buyer 1's locked row and takes the next free
+  key straight away. Buyers of the same offer proceed in parallel, each with different keys, and
+  "fewer rows than asked" really means "not enough free keys right now" — no waiting, no false
+  negatives. This is the standard Postgres job-queue pattern, and key stock is exactly a queue.
+- The trade-off: a skipped row might be released a moment later (the other buyer's payment is
+  declined), so a buyer can get a 409 for a key that becomes free again. That's correct behaviour
+  for a reservation system; the 409 tells them what is left, and retrying works.
+- **Lock order:** lines are sorted by offer id, so two multi-offer checkouts always lock in the
+  same order; with `SKIP LOCKED` they wouldn't deadlock anyway, but the order row and items are
+  written in a predictable order too.
+
+#### Idempotency
+- The **client** makes one UUID per checkout *attempt* and keeps it in `sessionStorage`
+  ([`idempotency.ts`](frontend/src/features/checkout/idempotency.ts)) together with a fingerprint
+  of the cart + payment choice. The key is stored *before* the request is sent.
+  - Double click, network error, reload mid-payment → the next press reuses the same key → the
+    server returns the original order. The Pay button is also disabled while paying.
+  - A final answer (paid, declined, out of stock, expired) retires the key: trying again is a new
+    purchase. Changing the cart or the payment choice also gets a new key.
+  - `sessionStorage`, not `localStorage`: it survives a reload but isn't shared between tabs.
+- The **server** stores the key with a unique `(user_id, idempotency_key)` index — scoped per user,
+  so one user can't collide with (or probe) another's keys — and a SHA-256 of the request. Same key +
+  same request → the original order (201/402/… exactly as the first time). Same key + different
+  cart → **422**: the client has a bug, and guessing which request it meant would be worse.
+- Two requests with the same key **at the same time**: the second one's `INSERT` blocks on the
+  unique index until the first transaction commits, then fails with a unique violation, and the
+  service returns the first one's order (202 while it's still paying, then 201).
+
+#### Expiry (reservations older than 15 minutes)
+A data-modifying CTE does it in one atomic statement, on **startup** and **before every checkout**:
+```sql
+WITH expired AS (
+    UPDATE orders SET status = 'expired', failure_reason = 'reservation expired', updated_at = now()
+    WHERE status = 'pending' AND created_at < now() - make_interval(secs => $1)
+    RETURNING id
+)
+UPDATE keys k SET status = 'available', order_item_id = NULL
+FROM order_items oi
+WHERE k.order_item_id = oi.id AND oi.order_id IN (SELECT id FROM expired) AND k.status = 'reserved'
+```
+It uses the partial index `orders (created_at) WHERE status = 'pending'`, so it stays cheap however
+many old orders there are. Running it before each checkout (instead of a background job) means the
+free-tier instance needs no scheduler and a sleeping instance can't miss a run. A normal checkout
+takes under a second, so 15 minutes only ever catches dead ones.
+
+#### Why order items copy the product name, seller name and price
+An order is a **record of what happened**, like a receipt. The catalog keeps changing: prices
+change daily, a product can be renamed, a seller can rename or leave. If the order only stored
+`offer_id`, last month's order would show today's price and name — or break when the offer is
+deleted. So `unit_price_cents`, `product_name`, `product_slug` and `seller_name` are copied at
+purchase time, and `total_cents` is stored on the order. `offer_id` stays as a foreign key for
+reporting ("how many of this offer sold?"). A test changes the price after a purchase and checks
+the order keeps the old one.
+
+#### Someone else's order → 404, not 403
+`GET /api/orders/{id}` runs `WHERE id = $1 AND user_id = $me`. Another user's order and a
+non-existent id give the **same 404 with the same body**. A 403 would confirm "this order exists,
+it's just not yours", which lets anyone enumerate order ids and learn how many orders the shop has
+and when they were made (ids are sequential). The keys are the valuable part, so the safest answer
+is to reveal nothing. Keys are only returned to the owner, and only for `fulfilled` orders.
+
+#### Payment UI: no card fields
+The payment step offers exactly two options, **"Test payment – succeeds"** and **"Test payment –
+declined"**, and never shows card number, expiry or CVC fields. This site is public; a form that
+looks like it takes cards would teach visitors to type real card data into a demo (and would put
+us in PCI scope the moment one did), and it could be mistaken for a phishing page. Two clearly
+labelled test buttons demonstrate both paths honestly, and the page says no money moves. A real
+integration would redirect to the provider's hosted page (e.g. Stripe Checkout) so card data never
+touches our servers either.
+
+#### Frontend
+- **Cart** (step 1): live prices; sold-out or vanished offers are flagged and block checkout until
+  removed; "Checkout" goes to `/checkout` (signed out → login → back to `/checkout`).
+- **Payment** (step 2), like the reference: stepper, payment options on the left, order summary on
+  the right, "Pay €X". Outcomes:
+  - success → cart cleared, redirect to `/orders/:id` showing the keys with **Copy** buttons;
+  - declined → message, cart kept, try again (with a new key);
+  - 409 → which offers are short and how many are left; the cart is lowered to what's left
+    (sold-out lines stay, flagged) and the buyer reviews and pays again;
+  - network/server error → "pressing Pay again is safe" (same key).
+- **My orders** (`/orders`): date, status, number of keys, total; each opens the order page.
+  A `pending` order page polls until it settles.
+- Order ids can have gaps (e.g. #2 → #4): a checkout that hit 409 rolled back after taking an
+  identity value. Identity sequences aren't transactional; that's expected and harmless.
+
+#### Tests
+[`orders_test.go`](backend/internal/orders/orders_test.go), against a real Postgres:
+- **Concurrency:** an offer with 1 key, 10 goroutines (10 users) released at the same instant →
+  exactly 1 order, 9 × 409 with `available: 0`, the key `sold` exactly once, no leftover orders or
+  items from the losers. Repeated 10× in a row to check it isn't flaky.
+- **Idempotency:** the same key twice → one order, byte-identical response, `Idempotent-Replayed`
+  on the second; a different cart with the same key → 422; 5 parallel requests with one key → one
+  key sold.
+- **Declined payment** → order `failed`, keys `available` again and unlinked.
+- **Expired reservation:** a checkout whose payment call fails stays `pending` with its key
+  `reserved`; not yet released at once; after backdating it 16 minutes, the next checkout's sweep
+  releases it and another buyer gets the key; the first order is `expired`. Plus: a reservation
+  that expires *during* payment is not fulfilled.
+- **Prices from the database:** the offer's price is changed before checkout and the order uses the
+  new one; changed again after, and the order keeps what was paid.
+- **Access:** signed out → 401; user B gets 404 for user A's order (same as a missing id) and an
+  empty list; A's list is newest first.
+- **Validation:** missing/invalid key, a client-sent price, unknown payment, empty cart, quantity 0
+  and 11, duplicate offer, unknown offer → 400.
+- Vitest: [`idempotency.test.ts`](frontend/src/features/checkout/idempotency.test.ts) — key reuse,
+  new key after a final answer or a changed cart, broken storage, and the 409 → cart update.
+
+#### Limitations
+- The payment is simulated; there's no refund path (needed only if a payment outlives the 15-minute
+  reservation, which the API reports as 409 and logs).
+- If the payment call itself errors (provider down), the order stays `pending` until the sweep; the
+  buyer can retry with the same key, which returns that pending order (202) rather than paying again.
+- One currency (EUR), no tax/fees.
 
 ### Styling
 Reference: the eneba.com screenshots in [`docs/design/`](docs/design/). Our result is in
@@ -585,7 +815,6 @@ The footer says the site is an independent demo, not affiliated with Eneba.
 - **Scope** — what is built in depth, what is left out, and why.
 - **Homepage blocks** — modular monolith; one module/endpoint/table per block, layout from the DB.
 - **Server cart** — whether to move the cart server-side on sign-in (currently client-only, see above).
-- **Checkout** — simulated payment, order states, `FOR UPDATE SKIP LOCKED` key reservation, idempotency.
 - **Known limitations / production next steps**
 
 ## AI usage

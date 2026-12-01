@@ -12,12 +12,13 @@ import (
 
 // Domain errors returned by services; WriteError maps them to status codes in one place.
 var (
-	ErrNotFound     = errors.New("not found")
-	ErrBadRequest   = errors.New("bad request")
-	ErrUnauthorized = errors.New("unauthorized")
-	ErrConflict     = errors.New("conflict")
-	ErrUnsupported  = errors.New("unsupported media type")
-	ErrTooMany      = errors.New("too many requests")
+	ErrNotFound      = errors.New("not found")
+	ErrBadRequest    = errors.New("bad request")
+	ErrUnauthorized  = errors.New("unauthorized")
+	ErrConflict      = errors.New("conflict")
+	ErrUnsupported   = errors.New("unsupported media type")
+	ErrTooMany       = errors.New("too many requests")
+	ErrUnprocessable = errors.New("unprocessable entity")
 )
 
 // clientError carries a message that is safe to show to the API client, plus the
@@ -48,6 +49,9 @@ func Conflict(msg string) error { return &clientError{kind: ErrConflict, msg: ms
 
 // UnsupportedMediaType returns a 415 error whose message is sent to the client as is.
 func UnsupportedMediaType(msg string) error { return &clientError{kind: ErrUnsupported, msg: msg} }
+
+// Unprocessable returns a 422 error whose message is sent to the client as is.
+func Unprocessable(msg string) error { return &clientError{kind: ErrUnprocessable, msg: msg} }
 
 // TooManyRequests returns a 429 error whose message is sent to the client as is.
 func TooManyRequests(msg string) error { return &clientError{kind: ErrTooMany, msg: msg} }
@@ -92,6 +96,8 @@ func WriteError(w http.ResponseWriter, err error) {
 		status = http.StatusUnsupportedMediaType
 	case errors.Is(err, ErrTooMany):
 		status = http.StatusTooManyRequests
+	case errors.Is(err, ErrUnprocessable):
+		status = http.StatusUnprocessableEntity
 	}
 
 	// Only messages built with the helpers above reach the client; anything else
