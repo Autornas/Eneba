@@ -367,3 +367,30 @@ One short entry per AI session, newest at the bottom: what was done, key decisio
 **Follow-ups**
 - Text completions above the products (needs a query log).
 - The struck retail price in rows, if wanted (adds `retail_price_cents` to the payload).
+
+## 2026-12-01 — Search suggestions live check
+
+**Done**
+- Merged PR #14 (the homepage live check from the hand-off session) and PR #15 (search suggestions). PR #15 was first updated from main; the DEV_LOG conflict was resolved by keeping both entries, and CI passed again (6/6) before the merge.
+- Render served `/api/search/suggest` about 60 s after the merge; Vercel served the new bundle (it contains the combobox code).
+- Live API through the Vercel origin:
+  - `eldn ring` → 6 Elden Ring editions, Elden Ring first;
+  - `e` → `{"items": [], "total": 0}`; `pizzaa` → empty; 101 characters → 400;
+  - `Cache-Control: public, max-age=30` arrives through the rewrite (`X-Vercel-Cache: MISS`, so the CDN does not cache it, as intended).
+- Live UI on eneba-tau.vercel.app, desktop 1440 px:
+  - `eldn ring` shows 6 rows with "Ring" in bold;
+  - ↓↓ highlights row 2 (`aria-activedescendant` set, status "6 results, 6 shown…");
+  - Escape closes and keeps the text; ↓↓ Enter opens the highlighted product;
+  - `pizzaa` → "No results for “pizzaa” – try another spelling."
+- Live UI at 375 px: the list spans the search row (16–359 px), no horizontal scroll, 7 rows; tapping a row opens the product.
+- No live screenshots were saved: the header shows the signed-in account.
+
+**Found**
+- **Bug: dropdown cover thumbnails don't load** unless the browser already has the image cached (e.g. covers shown on the homepage). The `<img loading="lazy">` in the list is never requested; the cover endpoint itself answers in 0.19 s.
+  - Reproduced locally with `factorio`: `/suggest` was requested, the cover never was.
+  - Setting `loading="eager"` on the element loaded it at once.
+  - The local step 10 screenshots hid it, because those covers were already cached from the homepage.
+  - Fix (one line, not in this PR): drop `loading="lazy"` from the dropdown thumbnail. At most 6 tiny SVGs, all visible as soon as the list opens.
+
+**Also**
+- Committed the hand-off session's chat log (`2026-11-30_36e04479.md`, scanned for personal data). `docs/ai-logs/README.md` now explains that it is a fork of `9db1d6fc`, so its history up to the fork repeats the main log.
