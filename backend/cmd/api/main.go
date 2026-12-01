@@ -12,8 +12,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Autornas/Eneba/backend/internal/catalog"
 	"github.com/Autornas/Eneba/backend/internal/config"
 	"github.com/Autornas/Eneba/backend/internal/database"
+	"github.com/Autornas/Eneba/backend/internal/maintenance"
 	"github.com/Autornas/Eneba/backend/internal/orders"
 	"github.com/Autornas/Eneba/backend/internal/seed"
 	"github.com/Autornas/Eneba/backend/internal/server"
@@ -71,6 +73,31 @@ func run(logger *slog.Logger) error {
 	}
 	logger.Info("stale reservations released", "keys", released)
 
+	// Re-send the last 30 days of fulfilled orders to the bestsellers block. It ignores orders it
+	// has already counted, so this only fills gaps: a notification lost to a crash, or orders
+	// placed before the block existed. Not fatal: the maintenance loop retries every interval.
+	bestsellersSvc := server.NewBestsellers(pool, catalog.NewService(catalog.NewStore(pool)))
+	if missing, err := orders.NewService(pool, nil, bestsellersSvc).ReplayFulfilled(ctx, time.Now().Add(-orders.ReplayWindow)); err != nil {
+		logger.Error("replay fulfilled orders", "err", err)
+	} else {
+		logger.Info("fulfilled orders replayed to listeners", "newly_recorded", missing)
+	}
+
+	// Housekeeping every MAINTENANCE_INTERVAL_MIN (default 15): the same jobs as above plus
+	// renewing ended demo deals. Needed because with the keep-warm ping the server rarely
+	// restarts. Errors are logged; the loop never stops the server (internal/maintenance).
+	loop := &maintenance.Loop{
+		Interval: cfg.MaintenanceInterval,
+		Tasks:    server.MaintenanceTasks(pool, cfg.SeedDemo),
+		Logger:   logger,
+	}
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		loop.Run(ctx)
+	}()
+	logger.Info("maintenance loop started", "interval", cfg.MaintenanceInterval.String(), "tasks", len(loop.Tasks))
+
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: server.NewRouter(server.Deps{
@@ -90,16 +117,22 @@ func run(logger *slog.Logger) error {
 		errCh <- srv.ListenAndServe()
 	}()
 
+	var serveErr error
 	select {
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+			serveErr = err
 		}
 	case <-ctx.Done():
 		logger.Info("shutting down")
 	}
 
+	// Stop the loop (cancels a task in progress) and the HTTP server, and wait for the loop to
+	// return before the deferred pool.Close runs, so no task uses a closed pool.
+	stop()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	shutdownErr := srv.Shutdown(shutdownCtx)
+	<-loopDone
+	return errors.Join(serveErr, shutdownErr)
 }

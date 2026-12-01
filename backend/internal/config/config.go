@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -14,6 +15,9 @@ type Config struct {
 	DatabaseURL string
 	DBMaxConns  int32
 	SeedDemo    bool // load the demo catalog on startup (SEED_DEMO_DATA, default true)
+
+	// MAINTENANCE_INTERVAL_MIN: how often the housekeeping loop runs (default 15 minutes).
+	MaintenanceInterval time.Duration
 
 	// Auth
 	CookieSecure     bool // COOKIE_SECURE: send the session cookie only over HTTPS (default true)
@@ -49,6 +53,11 @@ func Load() (Config, error) {
 	if cfg.AuthRatePerMin, err = envInt("AUTH_RATE_LIMIT_PER_MIN", 10, 1, 10000); err != nil {
 		return Config{}, err
 	}
+	minutes, err := envInt("MAINTENANCE_INTERVAL_MIN", 15, 1, 1440)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.MaintenanceInterval = time.Duration(minutes) * time.Minute
 
 	if cfg.DatabaseURL == "" {
 		return Config{}, errors.New("DATABASE_URL is required")

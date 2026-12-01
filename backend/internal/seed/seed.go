@@ -1,4 +1,4 @@
-// Package seed loads the demo catalog into the database on startup.
+// Package seed loads the demo catalog and the homepage blocks' demo data on startup.
 //
 // It is a startup step and not a migration: migrations describe the schema and
 // must never change once applied, while demo data keeps evolving and should be
@@ -21,11 +21,49 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Autornas/Eneba/backend/internal/home/banners"
+	"github.com/Autornas/Eneba/backend/internal/home/bestsellers"
+	"github.com/Autornas/Eneba/backend/internal/home/deals"
+	"github.com/Autornas/Eneba/backend/internal/home/giftcards"
+	"github.com/Autornas/Eneba/backend/internal/home/layout"
+	"github.com/Autornas/Eneba/backend/internal/home/shortcuts"
 )
 
-// Run inserts the demo catalog in one transaction. Each table is one set-based
-// INSERT ... SELECT FROM unnest(arrays), so the whole seed is 6 round trips.
+// Run seeds the demo catalog, then each homepage block's own data.
 func Run(ctx context.Context, pool *pgxpool.Pool) error {
+	if err := runCatalog(ctx, pool); err != nil {
+		return err
+	}
+	return runHome(ctx, pool)
+}
+
+// homeSeeds: every homepage block seeds its own schema with its own Seed function; this list
+// only decides the order. Each one is idempotent on its own (see the functions).
+var homeSeeds = []struct {
+	name string
+	fn   func(context.Context, *pgxpool.Pool) error
+}{
+	{"homepage layout", layout.Seed},
+	{"banners", banners.Seed},
+	{"shortcuts", shortcuts.Seed},
+	{"deals", deals.Seed},
+	{"bestsellers", bestsellers.Seed},
+	{"gift cards", giftcards.Seed},
+}
+
+func runHome(ctx context.Context, pool *pgxpool.Pool) error {
+	for _, s := range homeSeeds {
+		if err := s.fn(ctx, pool); err != nil {
+			return fmt.Errorf("seed %s: %w", s.name, err)
+		}
+	}
+	return nil
+}
+
+// runCatalog inserts the demo catalog in one transaction. Each table is one set-based
+// INSERT ... SELECT FROM unnest(arrays), so the whole catalog is 7 round trips.
+func runCatalog(ctx context.Context, pool *pgxpool.Pool) error {
 	c, err := BuildCatalog()
 	if err != nil {
 		return fmt.Errorf("build catalog: %w", err)

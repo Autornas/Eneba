@@ -11,8 +11,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
        repo variable KEEP_WARM_URL = https://eneba-tau.vercel.app/api/health, so each ping
        also exercises the Vercel rewrite). One 24/7 service fits in 750 free hours/month.
        Note: GitHub may delay scheduled runs, so a gap > 15 min (= a cold start) can still happen.
-   [~] Skeleton loaders: ProductCardSkeleton with the card's exact box sizes (homepage + store);
-       future blocks (product page, homepage blocks) need their own.
+   [x] Skeleton loaders: ProductCardSkeleton with the card's exact box sizes (store, product
+       page); every homepage block has its own skeleton sized like its content.
    [~] Error state says "The API may be waking up (free hosting sleeps)" with a Try again button.
        Still to do: show that hint while loading if a request takes > ~5 s.
    [~] TanStack Query retries failed requests 3x with backoff (~7 s) before the error state;
@@ -62,11 +62,26 @@ Status legend: [ ] todo   [~] partly done   [x] done
 6. "EACH HOMEPAGE BLOCK HAS ITS OWN BACKEND SERVICE OR DATABASE"
    Risk: Real separate services on the free tier = multiple cold starts, more infra to explain.
    Do:
-   [ ] Modular monolith: one Go package + endpoint + table per block (internal/home).
-   [ ] GET /api/home returns the ordered block layout (type + endpoint), stored in DB.
-   [ ] Frontend renders blocks generically; each block fetches independently with its own
-       loading / error state. Nothing hardcoded in the frontend.
-   [ ] Explain in README how it would split into services in production.
+   [x] Modular monolith: one Go package + endpoint + Postgres SCHEMA per block (internal/home/*:
+       layout, banners, shortcuts, deals, bestsellers, giftcards; migrations 00006-00011).
+       No cross-module queries or foreign keys; TestBlocksOnlyQueryTheirOwnSchema enforces it.
+       Product data via catalog.Service.Cards(slugs); sales via orders.FulfilmentListener.
+   [x] GET /api/home returns the ordered block layout (id, type, title, endpoint, show_all) from
+       layout.blocks. Hide/reorder = UPDATE, no deploy (shown with screenshots in the README).
+   [x] Frontend renders blocks generically (type -> component registry, unknown types skipped with
+       a console warning); each block fetches its own endpoint with its own skeleton, error +
+       retry, and error boundary. Nothing hardcoded in the frontend.
+   [x] Explain in README how it would split into services in production (own DB via pg_dump of
+       the schema, own cmd/, contracts -> HTTP client / outbox + queue, layout = composition point).
+   [x] Cache-Control: public, max-age=60 on all homepage endpoints (safe: same for every visitor,
+       checkout re-checks price and stock). Next: s-maxage + stale-while-revalidate at the CDN.
+   [x] Maintenance loop in the API process (internal/maintenance, every MAINTENANCE_INTERVAL_MIN,
+       default 15): release stale reservations, replay the last 24 h of fulfilled orders to
+       bestsellers, renew ended demo deals (SEED_DEMO_DATA only). Needed because the keep-warm
+       ping means Render rarely restarts: startup-only renewal let all deals end in ~6 days.
+       Errors/panics logged, never fatal; stops cleanly on shutdown. TestMaintenanceRun.
+   [ ] Production: transactional outbox instead of the periodic replay for bestseller events.
+   [ ] With more than one instance: advisory lock (or one scheduled job) so the loop runs once.
 
 7. TYPO-TOLERANT SEARCH (pg_trgm)
    Risk: Trigrams are weak for very short queries and partial words.
@@ -96,8 +111,8 @@ Status legend: [ ] todo   [~] partly done   [x] done
    [x] Idempotency-Key on POST /api/checkout: UNIQUE (user_id, key) + request hash (different
        cart -> 422); client keeps one key per attempt in sessionStorage. Tested incl. parallel.
    [x] Order state machine: pending -> paid -> fulfilled, or failed / expired (README).
-   [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup
-       and before each checkout (one CTE statement). Tested.
+   [x] Payment call outside the transaction; stale reservations (> 15 min) released on startup,
+       before each checkout and every 15 min by the maintenance loop (one CTE statement). Tested.
    [ ] No refund path if a payment outlives its reservation (reported as 409 and logged).
 
 9. PAYMENT
@@ -109,7 +124,7 @@ Status legend: [ ] todo   [~] partly done   [x] done
 10. SCOPE vs 7-DAY DEADLINE
    "A few features done extensively beat many fitting minimal requirements."
    [~] Depth first: search, store filters/sort/pagination (API + store UI done and tested),
-       checkout correctness, Eneba look (shell, card, store done; product page/home blocks next).
+       checkout correctness, Eneba look (shell, card, store, product page, homepage blocks done).
 
 13. STORE PAGE STATE IN THE URL
    Risk: filters kept in React state drift from the URL (reload/back/share lose the view), and
@@ -144,7 +159,7 @@ Status legend: [ ] todo   [~] partly done   [x] done
 NICE-TO-HAVE TOOLING
    [x] Query layer: plain pgx + hand-written SQL (decided against sqlc: dynamic store filters,
        no codegen step). Rows scanned with pgx.CollectRows into structs.
-   [x] TanStack Query for caching + loading/error states (homepage section, store placeholder).
+   [x] TanStack Query for caching + loading/error states (store, product page, each homepage block).
    [x] CI: go vet/test + frontend build on every push (.github/workflows/ci.yml).
    [x] Integration tests against a real Postgres (postgres:17 service in CI, fresh DB per test).
 
